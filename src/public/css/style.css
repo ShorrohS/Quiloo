@@ -121,6 +121,13 @@ body {
     padding: 0.5rem 0;
 }
 
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
 .header-branding {
     display: flex;
     align-items: center;
@@ -1383,6 +1390,11 @@ body {
     .header-branding {
         flex-direction: column;
         gap: 0.5rem;
+    }
+    
+    .header-actions {
+        justify-content: center;
+        width: 100%;
     }
 }
 
