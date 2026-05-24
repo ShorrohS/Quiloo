@@ -1,0 +1,28 @@
+# Task List — Admin Authentication, Settings Customization & Storage Integration
+
+- `[x]` 1. Backend Service Layer Setup
+  - `[x]` Update package.json to include `nodemailer`
+  - `[x]` Implement SQL schema changes in db.js for `admin_config` and `documents` tables
+  - `[x]` Implement self-healing config seed logic on database startup in db.js
+  - `[x]` Implement backend auth, configurations, and forgot-password endpoints in server.js
+  - `[x]` Implement file upload and deletion API endpoints using Supabase Storage client in server.js
+- `[x]` 2. Frontend User Interface Layout & Styling
+  - `[x]` Add "Admin Access" toggle button, Login Modal, and Change Password Modal in index.html
+  - `[x]` Integrate Global Agreement Config panel in index.html (read-only for users, editable for admin)
+  - `[x]` Integrate Business Documents & Uploader cards at the bottom of index.html
+  - `[x]` Add CSS styles in style.css for modals, uploader zones, and document cards
+  - `[x]` Build document search bar, category filtering badges, and Selected File detail boxes in index.html
+  - `[x]` Style category filter badges (`.filter-tab`), document cards category stickers (`.doc-badge`), and preview triggers
+- `[x]` 3. Frontend Interactive Logic Integration
+  - `[x]` Implement session persistence with localStorage in app.js
+  - `[x]` Implement read-only form restrictions depending on login state in app.js
+  - `[x]` Connect login, logout, and change/forgot password API hooks in app.js
+  - `[x]` Connect agreement config changes saving and dynamic document uploader actions in app.js
+  - `[x]` Fixed Admin Token sync-in-memory bug inside `updateUIState` resolving all permission errors
+  - `[x]` Wired up client-side search box filtering and category badge selection listeners in app.js
+  - `[x]` Developed glassmorphic Document Preview Modal activation hook rendering inline images and PDFs
+- `[x]` 4. Verification & Testing
+  - `[x]` Run local database migration and verify tables are created and seeded
+  - `[x]` Test admin access controls, login transitions, and file uploads locally
+  - `[x]` Stage, commit, and push updated files to GitHub repository to trigger Render auto-deploy
+  - `[x]` Verify live application functionality on Render and test mail flow logs

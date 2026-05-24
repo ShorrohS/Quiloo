@@ -13,9 +13,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeFilter = 'All';
     let searchPhrase = '';
 
-    const currencyFormatter = new Intl.NumberFormat('en-US', {
+    const currencyFormatter = new Intl.NumberFormat('en-IN', {
         style: 'currency',
-        currency: 'USD',
+        currency: 'INR',
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
@@ -779,7 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tr.innerHTML = `
                 <td><strong>${row.date}</strong></td>
                 <td class="text-right">${formatMoney(row.basePrincipal)}</td>
-                <td class="text-right" style="color: var(--accent-warning); font-family: monospace;">$${row.dailyInterestAccrued.toFixed(4)}</td>
+                <td class="text-right" style="color: var(--accent-warning); font-family: monospace;">₹${row.dailyInterestAccrued.toFixed(4)}</td>
                 <td class="text-right" style="color: var(--accent-warning);">${formatMoney(row.cumulativeInterestAccrued)}</td>
                 <td class="text-right" style="font-weight: 700; color: var(--accent-primary);">${formatMoney(row.totalOutstandingLiability)}</td>
             `;
@@ -914,7 +914,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 family: 'Inter'
                             },
                             callback: function (value) {
-                                return '$' + value.toLocaleString();
+                                return '₹' + value.toLocaleString('en-IN');
                             }
                         }
                     }
