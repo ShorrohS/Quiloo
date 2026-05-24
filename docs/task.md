@@ -26,3 +26,10 @@
   - `[x]` Test admin access controls, login transitions, and file uploads locally
   - `[x]` Stage, commit, and push updated files to GitHub repository to trigger Render auto-deploy
   - `[x]` Verify live application functionality on Render and test mail flow logs
+- `[x]` 5. Supabase Schema Cache & Upload Parsing Fixes
+  - `[x]` Implement dynamic multi-table existence checks (transactions, admin_config, documents) in db.js to warn if any tables are missing in the Supabase schema cache
+  - `[x]` Stop forced change password modal popups and alerts during default credentials login in app.js
+  - `[x]` Implement HTML-stripping, text-truncating safeFetchJson helper on the frontend to parse responses safely without JSON crashes
+  - `[x]` Add a custom JSON-aware unhandled error handler middleware in server.js to parse body errors safely
+  - `[x]` Increase body parsing limits to 50MB in server.js to allow large base64 document uploads cleanly
+  - `[x]` Staged, committed, and pushed changes to GitHub repository to trigger Render auto-redeploy
