@@ -72,25 +72,54 @@ async function initializeDatabase() {
         try {
             supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
             
-            // Perform test query to check table existence & API keys validity
-            const { data, error } = await supabase
-                .from('transactions')
-                .select('id')
-                .limit(1);
-                
-            if (error) {
-                // If it's a table-missing error, let's capture it and keep Supabase mode active
-                // but guide the user to create the table
-                if (error.code === 'PGRST116' || error.message.includes('does not exist') || error.message.includes('Could not find the table') || error.code === '42P01') {
-                    dbType = 'supabase';
-                    showSupabaseInstructions = true;
-                    dbErrorDetails = 'Table "transactions" does not exist in your Supabase project.';
-                    console.warn('⚠️  Connected to Supabase successfully, but the "transactions" table is missing!');
-                    console.warn('👉 Action: Open your Supabase SQL Editor and run the contents of db/schema.sql.');
-                    return;
+            // Perform test queries to check all tables' existence & API keys validity
+            const testTx = await supabase.from('transactions').select('id').limit(1);
+            const testConfig = await supabase.from('admin_config').select('key').limit(1);
+            const testDocs = await supabase.from('documents').select('id').limit(1);
+
+            const missingTables = [];
+            let connectionError = null;
+
+            function isMissingTableError(err) {
+                if (!err) return false;
+                const msg = err.message || '';
+                const code = err.code || '';
+                return code === 'PGRST116' || code === '42P01' || msg.includes('does not exist') || msg.includes('Could not find the table');
+            }
+
+            if (testTx.error) {
+                if (isMissingTableError(testTx.error)) {
+                    missingTables.push('transactions');
                 } else {
-                    throw error;
+                    connectionError = testTx.error;
                 }
+            }
+            if (testConfig.error) {
+                if (isMissingTableError(testConfig.error)) {
+                    missingTables.push('admin_config');
+                } else if (!connectionError) {
+                    connectionError = testConfig.error;
+                }
+            }
+            if (testDocs.error) {
+                if (isMissingTableError(testDocs.error)) {
+                    missingTables.push('documents');
+                } else if (!connectionError) {
+                    connectionError = testDocs.error;
+                }
+            }
+
+            if (connectionError && missingTables.length === 0) {
+                throw connectionError;
+            }
+
+            if (missingTables.length > 0) {
+                dbType = 'supabase';
+                showSupabaseInstructions = true;
+                dbErrorDetails = `Missing tables: ${missingTables.join(', ')}`;
+                console.warn(`⚠️  Connected to Supabase successfully, but some tables are missing: ${missingTables.join(', ')}`);
+                console.warn('👉 Action: Open your Supabase SQL Editor and run the contents of db/schema.sql.');
+                return;
             }
 
             dbType = 'supabase';

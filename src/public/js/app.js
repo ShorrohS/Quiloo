@@ -148,6 +148,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Helper to safely fetch and parse JSON, throwing clean errors for HTML/text/success-false responses
+    async function safeFetchJson(url, options = {}) {
+        try {
+            const response = await fetch(url, options);
+            const contentType = response.headers.get('content-type');
+            if (contentType && contentType.includes('application/json')) {
+                const data = await response.json();
+                if (!response.ok || (data && data.success === false)) {
+                    throw new Error((data && data.error) || `Server error (Status ${response.status})`);
+                }
+                return data;
+            } else {
+                const text = await response.text();
+                // Clean up html tags from summary if it is an html response
+                const plainText = text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').substring(0, 120).trim();
+                throw new Error(`Server returned non-JSON response (Status ${response.status}): ${plainText}...`);
+            }
+        } catch (err) {
+            console.error(`safeFetchJson error for ${url}:`, err);
+            throw err;
+        }
+    }
+
     // --- ADMIN SESSION MANAGEMENT & UI RESTRICTION ---
 
     function updateUIState(newAdminState) {
@@ -239,15 +262,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (status.dbType === 'supabase') {
                     if (status.showSupabaseInstructions) {
                         dbBadge.classList.add('demo');
-                        dbBadge.querySelector('.status-label').innerText = 'Supabase: Table Missing';
+                        dbBadge.querySelector('.status-label').innerText = 'Supabase: Tables Missing';
                         dbAlertBanner.classList.remove('hidden');
 
-                        dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Table Missing';
-                        dbAlertBanner.querySelector('p').innerHTML = 'Connected to your Supabase Cloud project successfully, but the <strong>transactions</strong> table was not found in your schema cache. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!';
+                        dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Tables Missing';
+                        
+                        const missingDetail = status.errorMessage || 'transactions, admin_config, documents';
+                        dbAlertBanner.querySelector('p').innerHTML = `Connected to your Supabase Cloud project successfully, but some required database tables (<strong>${missingDetail}</strong>) were not found in your schema cache. We have temporarily activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!`;
 
                         const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
                         instructions.innerHTML = `
-                            <p class="instructions-title">To initialize the table in Supabase Cloud:</p>
+                            <p class="instructions-title">To initialize the required tables in Supabase Cloud:</p>
                             <ol>
                                 <li>Open your <a href="https://supabase.com" target="_blank" style="color: #8b5cf6; text-decoration: underline; font-weight: 600;">Supabase Dashboard</a> and open your <strong>Quiloo</strong> project.</li>
                                 <li>Go to the <strong>SQL Editor</strong> in the left navigation sidebar.</li>
@@ -283,10 +308,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 2. Load Agreement Details Configurations
     async function loadAdminConfig() {
         try {
-            const response = await fetch('/api/admin/config');
-            const data = await response.json();
-
-            if (data.success && data.config) {
+            const data = await safeFetchJson('/api/admin/config');
+            if (data.config) {
                 const conf = data.config;
                 agreementStartInput.value = conf.agreement_start_date ? formatDateLocal(new Date(conf.agreement_start_date)) : '';
                 agreementEndInput.value = conf.agreement_end_date ? formatDateLocal(new Date(conf.agreement_end_date)) : '';
@@ -310,7 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const interest_rate = agreementRateInput.value;
 
         try {
-            const response = await fetch('/api/admin/config', {
+            await safeFetchJson('/api/admin/config', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -319,17 +342,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({ start_date, end_date, interest_rate })
             });
 
-            const data = await response.json();
-
-            if (data.success) {
-                alert('Agreement configurations saved and persistently locked!');
-                await fetchAndCalculateLedger();
-            } else {
-                alert(`Save failed: ${data.error}`);
-            }
+            alert('Agreement configurations saved and persistently locked!');
+            await fetchAndCalculateLedger();
         } catch (err) {
             console.error('Failed to update config options:', err);
-            alert('Failed to connect to backend server.');
+            alert(`Save failed: ${err.message}`);
         }
     }
 
@@ -340,12 +357,10 @@ document.addEventListener('DOMContentLoaded', () => {
         txList.innerHTML = '';
 
         try {
-            const response = await fetch('/api/transactions');
-            const data = await response.json();
-
+            const data = await safeFetchJson('/api/transactions');
             txLoadingIndicator.classList.add('hidden');
 
-            if (data.success && data.transactions.length > 0) {
+            if (data.transactions && data.transactions.length > 0) {
                 txCountBadge.innerText = data.transactions.length;
                 txEmptyState.classList.add('hidden');
 
@@ -417,23 +432,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const response = await fetch(`/api/transactions/${id}`, {
+            await safeFetchJson(`/api/transactions/${id}`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${adminToken}`
                 }
             });
-            const data = await response.json();
 
-            if (data.success) {
-                await loadTransactions();
-                await fetchAndCalculateLedger();
-            } else {
-                alert(`Delete failed: ${data.error}`);
-            }
+            await loadTransactions();
+            await fetchAndCalculateLedger();
         } catch (err) {
             console.error('Failed to execute delete API request:', err);
-            alert('Failed to connect to server.');
+            alert(`Delete failed: ${err.message}`);
         }
     }
 
@@ -457,17 +467,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const url = `/api/ledger?interestRate=${interestVal}&currentDate=${targetDateVal}&agreementEndDate=${agreementDateVal}`;
 
         try {
-            const response = await fetch(url);
-            const data = await response.json();
+            const data = await safeFetchJson(url);
 
-            if (data.success) {
-                updateKpis(data.summary);
-                updateInstallmentCard(data.summary.installmentEstimation);
-                populateLedgerTable(data.ledger);
-                renderChart(data.ledger);
-            } else {
-                throw new Error(data.error);
-            }
+            updateKpis(data.summary);
+            updateInstallmentCard(data.summary.installmentEstimation);
+            populateLedgerTable(data.ledger);
+            renderChart(data.ledger);
         } catch (err) {
             console.error('Failed to generate calculations:', err);
             ledgerTableBody.innerHTML = `
@@ -487,12 +492,10 @@ document.addEventListener('DOMContentLoaded', () => {
         docGrid.innerHTML = '';
 
         try {
-            const response = await fetch('/api/documents');
-            const data = await response.json();
-
+            const data = await safeFetchJson('/api/documents');
             docLoading.classList.add('hidden');
 
-            if (data.success && data.documents) {
+            if (data.documents) {
                 allDocuments = data.documents;
                 filterAndRenderDocs();
             } else {
@@ -642,7 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
             uploadProgressBar.style.width = '60%';
             uploadStatusLabel.innerText = 'Uploading to vault...';
 
-            const response = await fetch('/api/documents/upload', {
+            await safeFetchJson('/api/documents/upload', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -655,22 +658,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 })
             });
 
-            const data = await response.json();
+            uploadProgressBar.style.width = '100%';
+            uploadStatusLabel.innerText = 'Upload successful!';
+            uploadStatusLabel.style.color = 'var(--accent-success)';
 
-            if (data.success) {
-                uploadProgressBar.style.width = '100%';
-                uploadStatusLabel.innerText = 'Upload successful!';
-                uploadStatusLabel.style.color = 'var(--accent-success)';
+            setTimeout(() => {
+                uploadProgressContainer.classList.add('hidden');
+                uploadStatusLabel.innerText = '';
+            }, 2000);
 
-                setTimeout(() => {
-                    uploadProgressContainer.classList.add('hidden');
-                    uploadStatusLabel.innerText = '';
-                }, 2000);
-
-                await loadDocuments();
-            } else {
-                throw new Error(data.error);
-            }
+            await loadDocuments();
         } catch (err) {
             console.error('Upload operation failed:', err);
             uploadProgressBar.style.width = '0%';
@@ -689,22 +686,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const response = await fetch(`/api/documents/${id}`, {
+            await safeFetchJson(`/api/documents/${id}`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${adminToken}`
                 }
             });
-            const data = await response.json();
 
-            if (data.success) {
-                await loadDocuments();
-            } else {
-                alert(`Failed to delete document: ${data.error}`);
-            }
+            await loadDocuments();
         } catch (err) {
             console.error('Delete document request failed:', err);
-            alert('Failed to connect to server.');
+            alert(`Failed to delete document: ${err.message}`);
         }
     }
 
@@ -955,34 +947,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const password = loginPasswordInput.value;
 
         try {
-            const response = await fetch('/api/admin/login', {
+            const data = await safeFetchJson('/api/admin/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
             });
-            const data = await response.json();
 
-            if (data.success && data.token) {
-                // Store local token
-                localStorage.setItem('adminToken', data.token);
-                modalLogin.classList.add('hidden');
-                formLogin.reset();
-                updateUIState(true);
-
-                // Check for default security warning credentials
-                if (username === 'admin' && password === 'admin123') {
-                    setTimeout(() => {
-                        alert('⚠️ SECURITY WARNING: You are running on default administrative credentials. Please choose a strong password immediately to secure your Quiloo transaction ledger.');
-                        modalChangePassword.classList.remove('hidden');
-                        changeNewPasswordInput.focus();
-                    }, 500);
-                }
-            } else {
-                alert(`Login failed: ${data.error}`);
-            }
+            // Store local token
+            localStorage.setItem('adminToken', data.token);
+            modalLogin.classList.add('hidden');
+            formLogin.reset();
+            updateUIState(true);
         } catch (err) {
             console.error('Login action error:', err);
-            alert('Failed to connect to backend.');
+            alert(`Login failed: ${err.message}`);
         }
     });
 
@@ -995,25 +973,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const response = await fetch('/api/admin/forgot-password', { method: 'POST' });
-            const data = await response.json();
+            const data = await safeFetchJson('/api/admin/forgot-password', { method: 'POST' });
 
-            if (data.success) {
-                let alertMsg = `✅ Credentials reset successfully!\n\nTemporary credentials have been dispatched to ${data.recipientEmail}.`;
-                if (data.emailSent) {
-                    alertMsg += '\n\nThe message was successfully sent via SMTP.';
-                } else {
-                    alertMsg += `\n\n⚠️ Mail dispatch error: ${data.emailError || 'SMTP not configured'}.\nTemporary credentials logged to backend terminal successfully for local developer console recovery.`;
-                }
-                alert(alertMsg);
-                modalLogin.classList.add('hidden');
-                formLogin.reset();
+            let alertMsg = `✅ Credentials reset successfully!\n\nTemporary credentials have been dispatched to ${data.recipientEmail}.`;
+            if (data.emailSent) {
+                alertMsg += '\n\nThe message was successfully sent via SMTP.';
             } else {
-                alert(`Reset failed: ${data.error}`);
+                alertMsg += `\n\n⚠️ Mail dispatch error: ${data.emailError || 'SMTP not configured'}.\nTemporary credentials logged to backend terminal successfully for local developer console recovery.`;
             }
+            alert(alertMsg);
+            modalLogin.classList.add('hidden');
+            formLogin.reset();
         } catch (err) {
             console.error('Password reset request error:', err);
-            alert('Failed to connect to server.');
+            alert(`Reset failed: ${err.message}`);
         }
     });
 
@@ -1043,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const response = await fetch('/api/admin/change-password', {
+            await safeFetchJson('/api/admin/change-password', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1051,18 +1024,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 body: JSON.stringify({ newPassword })
             });
-            const data = await response.json();
 
-            if (data.success) {
-                alert('Success! Your administrator credentials have been securely updated.');
-                modalChangePassword.classList.add('hidden');
-                formChangePassword.reset();
-            } else {
-                alert(`Update failed: ${data.error}`);
-            }
+            alert('Success! Your administrator credentials have been securely updated.');
+            modalChangePassword.classList.add('hidden');
+            formChangePassword.reset();
         } catch (err) {
             console.error('Change password action error:', err);
-            alert('Failed to connect to server.');
+            alert(`Update failed: ${err.message}`);
         }
     });
 
@@ -1115,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const response = await fetch('/api/transactions', {
+            await safeFetchJson('/api/transactions', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1124,25 +1092,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({ type, amount, date, notes })
             });
 
-            const data = await response.json();
+            // Reset transaction values
+            txAmountInput.value = '';
+            txNotesInput.value = '';
 
-            if (data.success) {
-                // Reset transaction values
-                txAmountInput.value = '';
-                txNotesInput.value = '';
+            // Reload data views
+            await loadTransactions();
+            await fetchAndCalculateLedger();
 
-                // Reload data views
-                await loadTransactions();
-                await fetchAndCalculateLedger();
-
-                // Focus back on amount
-                txAmountInput.focus();
-            } else {
-                alert(`Error saving transaction: ${data.error}`);
-            }
+            // Focus back on amount
+            txAmountInput.focus();
         } catch (err) {
             console.error('Failed to post transaction details:', err);
-            alert('Failed to connect to server.');
+            alert(`Error saving transaction: ${err.message}`);
         }
     });
 

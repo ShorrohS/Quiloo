@@ -9,9 +9,10 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Enable CORS and parsing JSON bodies
+// Enable CORS and parsing JSON bodies with 50MB limits for image/PDF uploads
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Serve static UI assets from public folder
 app.use(express.static(path.join(__dirname, 'public')));
@@ -496,6 +497,31 @@ app.delete('/api/documents/:id', verifyAdminToken, async (req, res) => {
 // Serve frontend SPA fallback for direct navigation
 app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Custom Error Handling Middleware to catch body-parser errors and unhandled exceptions
+app.use((err, req, res, next) => {
+    console.error('❌ Unhandled Server Error:', err);
+    
+    // Check if error is from body-parser (like PayloadTooLargeError)
+    if (err.type === 'entity.too.large' || err.status === 413) {
+        return res.status(413).json({
+            success: false,
+            error: 'File is too large! Maximum allowed upload size is 35MB.'
+        });
+    }
+    
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+        return res.status(400).json({
+            success: false,
+            error: 'Invalid JSON payload received.'
+        });
+    }
+    
+    res.status(err.status || 500).json({
+        success: false,
+        error: err.message || 'An unexpected internal server error occurred.'
+    });
 });
 
 // Start Express web server
