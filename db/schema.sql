@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 -- Index on date for faster chronological queries
-CREATE INDEX idx_transactions_date ON transactions(date);
+CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
 
 -- Administrative configurations table (self-healing settings and credentials)
 CREATE TABLE IF NOT EXISTS admin_config (
