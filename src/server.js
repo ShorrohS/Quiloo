@@ -412,7 +412,7 @@ app.get('/api/documents', async (req, res) => {
 // Upload a Document to Storage & Metadata DB (Admin Only)
 app.post('/api/documents/upload', verifyAdminToken, async (req, res) => {
     try {
-        const { filename, fileData } = req.body;
+        const { filename, fileData, category } = req.body;
         if (!filename || !fileData) {
             return res.status(400).json({ success: false, error: 'Filename and fileData base64 payload are required.' });
         }
@@ -459,7 +459,7 @@ app.post('/api/documents/upload', verifyAdminToken, async (req, res) => {
             fileUrl = `/${filePath}`;
         }
 
-        const savedDoc = await db.addDocument({ filename, file_path: filePath, file_url: fileUrl });
+        const savedDoc = await db.addDocument({ filename, file_path: filePath, file_url: fileUrl, category });
         res.json({ success: true, document: savedDoc });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

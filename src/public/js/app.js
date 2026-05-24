@@ -8,6 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let ledgerChart = null;
     let adminToken = localStorage.getItem('adminToken') || null;
     let isAdmin = !!adminToken;
+    let selectedUploadFile = null;
+    let allDocuments = []; // Stores documents for client-side search and category filtering
+    let activeFilter = 'All';
+    let searchPhrase = '';
 
     const currencyFormatter = new Intl.NumberFormat('en-US', {
         style: 'currency',
@@ -69,19 +73,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Modals
     const modalLogin = document.getElementById('modal-login');
-    const btnLoginClose = document.getElementById('btnLoginClose') || document.getElementById('btn-login-close');
+    const btnLoginClose = document.getElementById('btn-login-close');
     const formLogin = document.getElementById('form-login');
     const loginUsernameInput = document.getElementById('login-username');
     const loginPasswordInput = document.getElementById('login-password');
     const linkForgotPassword = document.getElementById('link-forgot-password');
 
     const modalChangePassword = document.getElementById('modal-change-password');
-    const btnChangePassClose = document.getElementById('btnChangePassClose') || document.getElementById('btn-change-pass-close');
+    const btnChangePassClose = document.getElementById('btn-change-pass-close');
     const formChangePassword = document.getElementById('form-change-password');
     const changeNewPasswordInput = document.getElementById('change-new-password');
 
-    // Documents Vault
+    const modalPreview = document.getElementById('modal-preview');
+    const btnPreviewClose = document.getElementById('btn-preview-close');
+    const previewTitle = document.getElementById('preview-title');
+    const previewBody = document.getElementById('preview-body');
+    const previewDownloadLink = document.getElementById('preview-download-link');
+
+    // Documents Vault Redesigned Uploader
     const docAdminUploader = document.getElementById('doc-admin-uploader');
+    const uploaderDropzoneView = document.getElementById('uploader-dropzone-view');
+    const uploaderSelectedView = document.getElementById('uploader-selected-view');
+    const selectedFileName = document.getElementById('selected-file-name');
+    const selectedFileMeta = document.getElementById('selected-file-meta');
+    const btnClearSelectedFile = document.getElementById('btn-clear-selected-file');
+    const docCategorySelect = document.getElementById('doc-category-select');
+    const btnUploadSubmit = document.getElementById('btn-upload-submit');
+
+    // Documents Vault Search, Filters & Grid
     const docUserNotice = document.getElementById('doc-user-notice');
     const docFileInput = document.getElementById('doc-file-input');
     const uploadProgressContainer = document.getElementById('upload-progress-container');
@@ -91,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const docEmptyState = document.getElementById('doc-empty-state');
     const docGrid = document.getElementById('doc-grid');
     const docCountBadge = document.getElementById('doc-count-badge');
+    const docSearchInput = document.getElementById('doc-search-input');
 
     // --- UTILITIES ---
 
@@ -131,7 +151,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- ADMIN SESSION MANAGEMENT & UI RESTRICTION ---
 
     function updateUIState(newAdminState) {
-        isAdmin = newAdminState;
+        adminToken = localStorage.getItem('adminToken') || null;
+        isAdmin = newAdminState && !!adminToken;
+
         if (isAdmin) {
             // Show lock removed, allow edits
             formAdminLock.classList.add('hidden');
@@ -169,6 +191,9 @@ document.addEventListener('DOMContentLoaded', () => {
             docUserNotice.classList.remove('hidden');
             btnSaveSettings.classList.add('hidden');
             btnChangePassword.classList.add('hidden');
+
+            // Reset any active selection
+            clearSelectedUploadFile();
 
             // Force read-only configurations
             document.querySelectorAll('.admin-only-input').forEach(input => {
@@ -274,6 +299,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 3. Save Agreement Configurations
     async function saveAdminConfig() {
+        adminToken = localStorage.getItem('adminToken') || null;
         if (!isAdmin || !adminToken) {
             alert('Operation rejected. You must be authenticated as an administrator.');
             return;
@@ -380,6 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 5. Delete a Transaction
     async function deleteTransaction(id) {
+        adminToken = localStorage.getItem('adminToken') || null;
         if (!isAdmin || !adminToken) {
             alert('Access denied. Administrator session is required.');
             return;
@@ -465,61 +492,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             docLoading.classList.add('hidden');
 
-            if (data.success && data.documents.length > 0) {
-                docCountBadge.innerText = `${data.documents.length} document${data.documents.length === 1 ? '' : 's'}`;
-                docEmptyState.classList.add('hidden');
-
-                data.documents.forEach(doc => {
-                    const ext = doc.filename.split('.').pop().toLowerCase();
-                    const isPdf = ext === 'pdf';
-                    const fileClass = isPdf ? 'pdf' : 'image';
-                    const dateStr = formatDateLocal(new Date(doc.uploaded_at));
-
-                    const div = document.createElement('div');
-                    div.className = `doc-card ${fileClass}`;
-                    div.innerHTML = `
-                        <div class="doc-icon-title">
-                            <div class="doc-icon-wrapper">
-                                ${isPdf ? `
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-                                </svg>
-                                ` : `
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
-                                </svg>
-                                `}
-                            </div>
-                            <div class="doc-info">
-                                <span class="doc-name" title="${doc.filename}">${doc.filename}</span>
-                                <span class="doc-date">Uploaded on ${dateStr}</span>
-                            </div>
-                        </div>
-                        <div class="doc-actions">
-                            <a href="${doc.file_url}" target="_blank" class="btn-doc-download" title="View / Download Document">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-                                </svg>
-                            </a>
-                            ${isAdmin ? `
-                            <button class="btn-doc-delete" data-id="${doc.id}" title="Remove Document">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
-                                    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 12-2h4a2 2 0 0 1 2 2v2"/>
-                                </svg>
-                            </button>
-                            ` : ''}
-                        </div>
-                    `;
-
-                    if (isAdmin) {
-                        div.querySelector('.btn-doc-delete').addEventListener('click', async (e) => {
-                            const id = e.currentTarget.getAttribute('data-id');
-                            await deleteDocument(id);
-                        });
-                    }
-
-                    docGrid.appendChild(div);
-                });
+            if (data.success && data.documents) {
+                allDocuments = data.documents;
+                filterAndRenderDocs();
             } else {
                 docCountBadge.innerText = '0 documents';
                 docEmptyState.classList.remove('hidden');
@@ -532,8 +507,128 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 8. Upload File
-    async function uploadDocument(file) {
+    // Client-side category filtering and text search
+    function filterAndRenderDocs() {
+        const filtered = allDocuments.filter(doc => {
+            const matchesSearch = doc.filename.toLowerCase().includes(searchPhrase.toLowerCase());
+            const matchesCategory = activeFilter === 'All' || doc.category === activeFilter;
+            return matchesSearch && matchesCategory;
+        });
+
+        renderDocumentsGrid(filtered);
+    }
+
+    // Render documents array
+    function renderDocumentsGrid(docs) {
+        docGrid.innerHTML = '';
+        docCountBadge.innerText = `${docs.length} document${docs.length === 1 ? '' : 's'}`;
+
+        if (docs.length === 0) {
+            docEmptyState.classList.remove('hidden');
+            return;
+        }
+
+        docEmptyState.classList.add('hidden');
+
+        docs.forEach(doc => {
+            const ext = doc.filename.split('.').pop().toLowerCase();
+            const isPdf = ext === 'pdf';
+            const fileClass = isPdf ? 'pdf' : 'image';
+            const dateStr = formatDateLocal(new Date(doc.uploaded_at));
+            const category = doc.category || 'Other';
+
+            const div = document.createElement('div');
+            div.className = `doc-card ${fileClass}`;
+            div.innerHTML = `
+                <div class="doc-icon-title">
+                    <div class="doc-icon-wrapper">
+                        ${isPdf ? `
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                        ` : `
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+                        </svg>
+                        `}
+                    </div>
+                    <div class="doc-info">
+                        <span class="doc-name" title="${doc.filename}">${doc.filename}</span>
+                        <span class="doc-badge ${category.toLowerCase()}">${category}</span>
+                        <span class="doc-date">Uploaded ${dateStr}</span>
+                    </div>
+                </div>
+                <div class="doc-actions">
+                    <button class="btn-doc-preview" data-url="${doc.file_url}" data-name="${doc.filename}" title="Preview Document">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                        </svg>
+                    </button>
+                    <a href="${doc.file_url}" target="_blank" class="btn-doc-download" title="Download Document" download>
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </a>
+                    ${isAdmin ? `
+                    <button class="btn-doc-delete" data-id="${doc.id}" title="Remove Document">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
+                            <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                        </svg>
+                    </button>
+                    ` : ''}
+                </div>
+            `;
+
+            // Attach preview button logic
+            div.querySelector('.btn-doc-preview').addEventListener('click', (e) => {
+                const btn = e.currentTarget;
+                const url = btn.getAttribute('data-url');
+                const name = btn.getAttribute('data-name');
+                openPreviewModal(url, name);
+            });
+
+            if (isAdmin) {
+                div.querySelector('.btn-doc-delete').addEventListener('click', async (e) => {
+                    const id = e.currentTarget.getAttribute('data-id');
+                    await deleteDocument(id);
+                });
+            }
+
+            docGrid.appendChild(div);
+        });
+    }
+
+    // 8. Open Document Preview Modal
+    function openPreviewModal(url, filename) {
+        modalPreview.classList.remove('hidden');
+        previewTitle.innerText = filename;
+        previewDownloadLink.href = url;
+
+        const ext = filename.split('.').pop().toLowerCase();
+        const isPdf = ext === 'pdf';
+
+        if (isPdf) {
+            previewBody.innerHTML = `
+                <iframe src="${url}" width="100%" height="480px" style="border: none; border-radius: 8px; background: #fff;"></iframe>
+            `;
+        } else {
+            previewBody.innerHTML = `
+                <img src="${url}" alt="${filename}" style="max-width: 100%; max-height: 480px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); object-fit: contain;">
+            `;
+        }
+    }
+
+    // 9. Close Preview Modal
+    function closePreviewModal() {
+        modalPreview.classList.add('hidden');
+        previewBody.innerHTML = '';
+        previewTitle.innerText = 'Document Preview';
+        previewDownloadLink.href = '#';
+    }
+
+    // 10. Upload File
+    async function uploadDocument(file, category) {
+        adminToken = localStorage.getItem('adminToken') || null;
         if (!isAdmin || !adminToken) return;
 
         uploadProgressContainer.classList.remove('hidden');
@@ -544,7 +639,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const base64Data = await fileToBase64(file);
             
-            uploadProgressBar.style.width = '50%';
+            uploadProgressBar.style.width = '60%';
             uploadStatusLabel.innerText = 'Uploading to vault...';
 
             const response = await fetch('/api/documents/upload', {
@@ -555,7 +650,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 body: JSON.stringify({
                     filename: file.name,
-                    fileData: base64Data
+                    fileData: base64Data,
+                    category: category
                 })
             });
 
@@ -583,8 +679,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 9. Delete Document
+    // 11. Delete Document
     async function deleteDocument(id) {
+        adminToken = localStorage.getItem('adminToken') || null;
         if (!isAdmin || !adminToken) return;
 
         if (!confirm('Are you sure you want to delete this business document? This action is irreversible.')) {
@@ -609,6 +706,26 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Delete document request failed:', err);
             alert('Failed to connect to server.');
         }
+    }
+
+    // Helper: Select uploaded file structure
+    function handleFileSelection(file) {
+        selectedUploadFile = file;
+        selectedFileName.innerText = file.name;
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        const ext = file.name.split('.').pop().toUpperCase();
+        selectedFileMeta.innerText = `${ext} File | ${sizeMb} MB`;
+
+        uploaderDropzoneView.classList.add('hidden');
+        uploaderSelectedView.classList.remove('hidden');
+    }
+
+    // Helper: Reset uploaded file selections
+    function clearSelectedUploadFile() {
+        selectedUploadFile = null;
+        docFileInput.value = '';
+        uploaderDropzoneView.classList.remove('hidden');
+        uploaderSelectedView.classList.add('hidden');
     }
 
     // --- DYNAMIC RENDERING HELPERS ---
@@ -949,6 +1066,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Close Preview Modal
+    if (btnPreviewClose) {
+        btnPreviewClose.addEventListener('click', closePreviewModal);
+    }
+
     // Close modals on clicking overlay background
     window.addEventListener('click', (e) => {
         if (e.target === modalLogin) {
@@ -958,6 +1080,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target === modalChangePassword) {
             modalChangePassword.classList.add('hidden');
             formChangePassword.reset();
+        }
+        if (e.target === modalPreview) {
+            closePreviewModal();
         }
     });
 
@@ -973,6 +1098,7 @@ document.addEventListener('DOMContentLoaded', () => {
     txForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
+        adminToken = localStorage.getItem('adminToken') || null;
         if (!isAdmin || !adminToken) {
             alert('Operation rejected. Only administrators are allowed to write ledger records.');
             return;
@@ -1020,17 +1146,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // File Drag/Drop or Selection listener
-    docFileInput.addEventListener('change', async (e) => {
+    // --- DOCUMENTS VAULT DYNAMIC FILTERS & DRAFT ACTIONS ---
+
+    // File Selection changed listener
+    docFileInput.addEventListener('change', (e) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
             if (file.size > 10 * 1024 * 1024) {
                 alert('File size exceeds the 10MB limit.');
                 return;
             }
-            await uploadDocument(file);
-            docFileInput.value = ''; // Reset input selection
+            handleFileSelection(file);
         }
+    });
+
+    // Clear Selected File button click
+    btnClearSelectedFile.addEventListener('click', clearSelectedUploadFile);
+
+    // Upload Submit button click
+    btnUploadSubmit.addEventListener('click', async () => {
+        if (!selectedUploadFile) return;
+        const category = docCategorySelect.value;
+        await uploadDocument(selectedUploadFile, category);
+        clearSelectedUploadFile();
     });
 
     // Drag-over styling
@@ -1045,7 +1183,7 @@ document.addEventListener('DOMContentLoaded', () => {
         docAdminUploader.style.background = 'rgba(0,0,0,0.15)';
     });
 
-    docAdminUploader.addEventListener('drop', async (e) => {
+    docAdminUploader.addEventListener('drop', (e) => {
         e.preventDefault();
         docAdminUploader.style.borderColor = 'var(--border-color)';
         docAdminUploader.style.background = 'rgba(0,0,0,0.15)';
@@ -1062,8 +1200,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 alert('File size exceeds the 10MB limit.');
                 return;
             }
-            await uploadDocument(file);
+            handleFileSelection(file);
         }
+    });
+
+    // Document search box input changes
+    docSearchInput.addEventListener('input', (e) => {
+        searchPhrase = e.target.value.trim();
+        filterAndRenderDocs();
+    });
+
+    // Badge Filter Tabs click hooks
+    document.querySelectorAll('.filter-tab').forEach(tab => {
+        tab.addEventListener('click', (e) => {
+            document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+            e.currentTarget.classList.add('active');
+            activeFilter = e.currentTarget.getAttribute('data-filter');
+            filterAndRenderDocs();
+        });
     });
 
     // --- INITIAL BOOTSTRAP ---

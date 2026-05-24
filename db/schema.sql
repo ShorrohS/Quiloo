@@ -32,5 +32,7 @@ CREATE TABLE IF NOT EXISTS documents (
     filename VARCHAR(255) NOT NULL,
     file_path TEXT NOT NULL,
     file_url TEXT NOT NULL,
+    category VARCHAR(100) DEFAULT 'Other',
     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+

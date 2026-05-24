@@ -214,9 +214,19 @@ async function ensureLocalSchemaExists() {
                     filename VARCHAR(255) NOT NULL,
                     file_path TEXT NOT NULL,
                     file_url TEXT NOT NULL,
+                    category VARCHAR(100) DEFAULT 'Other',
                     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             `);
+        } else {
+            // Self-healing migration for existing databases to add category column
+            try {
+                await pool.query(`
+                    ALTER TABLE documents ADD COLUMN IF NOT EXISTS category VARCHAR(100) DEFAULT 'Other';
+                `);
+            } catch (err) {
+                console.warn('⚠️  Could not run documents category column alteration check:', err.message);
+            }
         }
     } catch (err) {
         console.error('❌ Failed to run local database schema:', err.message);
@@ -489,11 +499,12 @@ async function getDocuments() {
     return memoryDocuments;
 }
 
-async function addDocument({ filename, file_path, file_url }) {
+async function addDocument({ filename, file_path, file_url, category }) {
+    const docCategory = category || 'Other';
     if (dbType === 'supabase') {
         const { data, error } = await supabase
             .from('documents')
-            .insert([{ filename, file_path, file_url }])
+            .insert([{ filename, file_path, file_url, category: docCategory }])
             .select();
         if (error) throw error;
         return data[0];
@@ -501,11 +512,11 @@ async function addDocument({ filename, file_path, file_url }) {
 
     if (dbType === 'postgres') {
         const query = `
-            INSERT INTO documents (filename, file_path, file_url)
-            VALUES ($1, $2, $3)
+            INSERT INTO documents (filename, file_path, file_url, category)
+            VALUES ($1, $2, $3, $4)
             RETURNING *
         `;
-        const res = await pool.query(query, [filename, file_path, file_url]);
+        const res = await pool.query(query, [filename, file_path, file_url, docCategory]);
         return res.rows[0];
     }
 
@@ -514,6 +525,7 @@ async function addDocument({ filename, file_path, file_url }) {
         filename,
         file_path,
         file_url,
+        category: docCategory,
         uploaded_at: new Date()
     };
     memoryDocuments.unshift(newDoc);
