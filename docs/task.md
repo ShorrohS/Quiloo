@@ -33,3 +33,14 @@
   - `[x]` Add a custom JSON-aware unhandled error handler middleware in server.js to parse body errors safely
   - `[x]` Increase body parsing limits to 50MB in server.js to allow large base64 document uploads cleanly
   - `[x]` Staged, committed, and pushed changes to GitHub repository to trigger Render auto-redeploy
+
+- `[x]` 6. PWA Installability & Mobile-First UI/UX Overhaul
+  - `[x]` Create manifest.json defining PWA application configurations and themes
+  - `[x]` Design and generate premium PWA launcher icons (192x192 and 512x512) using dynamic prompts
+  - `[x]` Develop background sw.js (Service Worker) implementing static cache-first strategies and API bypasses
+  - `[x]` Add manifest and mobile-viewport capability meta tags in index.html
+  - `[x]` Implement Service Worker registration and glassmorphic one-click Install Banner in app.js
+  - `[x]` Overhaul style.css with media queries for compact sticky headers, sliding bottom sheets, and collapsible cards
+  - `[x]` Add table-to-card dynamic timeline swapper in populateLedgerTable() within app.js
+  - `[x]` Implement responsive chart scaling based on viewport size in renderChart() within app.js
+  - `[x]` Perform PWA Lighthouse audit, check offline caching, and push everything to GitHub to redeploy

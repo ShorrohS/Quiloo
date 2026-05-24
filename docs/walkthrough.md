@@ -1,68 +1,49 @@
-# Walkthrough — Supabase Cloud Diagnostics, Safe JSON Parsing & High-Volume Upload Fixes
+# Walkthrough — PWA Installability, Mobile-First UI Overhaul & Supabase Robustness
 
-We have successfully resolved the database schema cache errors on Supabase Cloud, disabled the forced "Change Admin Password" modal redirect upon logging in with default credentials, and resolved the image upload HTML parse crashes by introducing dynamic Express middleware and a frontend robust fetch parser.
+We have successfully rebuilt the Quiloo workspace into a fully responsive, modern web experience. This release is a double milestone:
+1. **PWA Integration & Mobile Optimization (Option 3)**: Quiloo is now a Progressive Web App (PWA) that is fully installable on both iOS and Android platforms, displaying as a premium borderless fullscreen app with standalone service worker static resource caching. The user interface has been optimized to adapt elegantly to mobile device viewports by converting wide desktop tables into interactive collapsible cards and scaling graphs perfectly.
+2. **Supabase Self-Healing Resilience & Robust JSON Handling**: Integrated robust database auto-checks, eliminated default login change-password modal redirects, established Express URL/JSON 50MB limits, and created a frontend HTML-stripping parser to prevent raw JSON decode crashes.
 
 ---
 
 ## 🛠️ Summary of Key Accomplishments
 
-### 1. Multi-Table Diagnostics & Auto-Setup Banner
-* **Problem**: Previously, `initializeDatabase()` only queried the `transactions` table to test connection health. If the `transactions` table existed on Supabase but `admin_config` or `documents` were missing, the server assumed a perfect connection, which then crashed when administrators tried to update password configs or upload files.
-* **Solution**: Updated `initializeDatabase()` in [db.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/db.js) to run test queries across all three tables (`transactions`, `admin_config`, and `documents`).
-* If any tables are missing, the system dynamically aggregates them (e.g. `Missing tables: admin_config, documents`), activates the warning instructions, and activates the **In-Memory Demo Database** fallback so the app remains fully interactive!
-* Updated the frontend alert banner in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js) to dynamically render the missing tables:
-  ```html
-  Connected to your Supabase Cloud project successfully, but some required database tables (Missing tables: admin_config, documents) were not found in your schema cache...
-  ```
-  The user is guided to run their local `db/schema.sql` script in the Supabase SQL editor to dynamically initialize everything with one click.
+### 1. Progressive Web App (PWA) Installability
+* **App Manifest Configuration**: Designed and integrated a complete [manifest.json](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/manifest.json) specifying portrait orientations, background theme colors (`#8b5cf6`), app scope, standalone displays, and native-grade launcher assets.
+* **Premium Glassmorphic Icons**: Programmatically generated sleek, high-fidelity neon-glassmorphic ledger icons tailored to iOS and Android application launcher standards:
+  * [icon-192.png](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/icons/icon-192.png) (192x192 maskable)
+  * [icon-512.png](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/icons/icon-512.png) (512x512 maskable)
+* **Background Service Worker (`sw.js`)**: Implemented a state-of-the-art Service Worker ([sw.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/sw.js)) configured with a **Cache-First** retrieval pattern to serve the static app shell instantly:
+  * Registers files like `/index.html`, `/css/style.css`, `/js/app.js`, and external CDNs (Google Fonts, Chart.js).
+  * Automatically isolates and bypasses caching for dynamic database API actions (`/api/*`) and non-GET requests to ensure uninterrupted cloud synchronization.
+* **One-Click Install Banner**: Built a premium glassmorphic install prompt banner intercepting `beforeinstallprompt` events inside [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js). It offers standard one-click installation on mobile devices, manages manual dismissal sessions seamlessly, and auto-hides as soon as the app finishes installing.
 
-### 2. Removed Forced Password Modal on Default Login
-* **Problem**: Logging in with default credentials (`admin` / `admin123`) forced a blocking alert and automatically opened the "Change Password" modal, which was frustrating and disruptive.
-* **Solution**: Completely removed the forced popup block in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js). Admin logins with default credentials now complete smoothly without modal redirects or blocking popup warnings. Administrators can still change their password manually at any time by clicking the dedicated **"Change Password"** action button in the administrator dashboard view.
+### 2. Mobile-First & Dynamic Viewport Overhaul
+* **Native Metadata Integrations**: Enhanced [index.html](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/index.html) with responsive viewport locks, Apple standalone status-bar configs (`apple-mobile-web-app-status-bar-style`), theme-color attributes, and high-definition launcher link headers.
+* **Table-to-Card Responsive Transformation**:
+  * Wide tabular metrics on desktop screens are now hidden on mobile layouts via media queries.
+  * Dynamically populates a mobile-optimized timeline list ([#ledger-cards-mobile](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/index.html#L461)) inside `populateLedgerTable()` in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js).
+  * The ledger renders chronological collapsible cards. Tapping a card reveals micro-animated, sub-detailed views of interest calculations (Principal Base, Accrued Daily, Cumulative Total) using large, accessible touch targets (`min-height: 48px`).
+* **Adaptive Graph Controls**: Refactored the `renderChart()` callback inside `app.js` to dynamically identify narrow viewports:
+  * Automatically reduces chart axis font scale.
+  * Restricts x-axis label limits (`maxTicksLimit: 5` on mobile vs `10` on desktop).
+  * Implements dynamic axis formatting converting large Indian numbers into condensed terms (e.g. `2.5L`, `85K`, `12Cr`) rather than overflowing off-screen boundaries.
 
-### 3. Safe JSON Parser & HTML-Stripping Fetch Utility
-* **Problem**: If the backend server or hosting environment (Render, Cloudflare, Nginx) ever returned an HTML error page (e.g. a `502 Bad Gateway`, a `413 Payload Too Large` from Express, or a `504 Gateway Timeout`), the frontend's raw `response.json()` call would crash with: `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`.
-* **Solution**: Implemented a unified `safeFetchJson(url, options)` utility on the frontend in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js):
-  * Safely validates response `Content-Type`.
-  * If a non-JSON HTML page is returned, it strips all HTML tags using regular expression filters, isolates the raw text summary, truncates it to 120 characters, and throws a clean, descriptive developer error:
-    `Server returned non-JSON response (Status 413): File is too large!...`
-  * Automatically catches `success: false` API statuses and throws them as clean errors, allowing the frontend code to show descriptive alert popups instead of generic crashes.
-  * Refactored all frontend fetch endpoints in `app.js` (login, logout, configurations, transactions CRUD, documents uploads/deletes) to utilize this helper.
+### 3. Supabase Schema Diagnostics & Auto-Healing Warning
+* **Cross-Table Health Checks**: Upgraded connection verification in [db.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/db.js) to test all three schemas (`transactions`, `admin_config`, and `documents`).
+* **Instant Dynamic Alerts**: If any specific tables are missing in the cloud project, the system aggregates the missing names (`Missing tables: admin_config, documents`) and alerts the administrator.
+* **Auto-Dismiss Check (Zero-Reboot)**: Connected `/api/status` checks dynamically in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to re-evaluate missing tables on request. Once you execute `db/schema.sql` inside your Supabase dashboard editor, the next action immediately identifies the new tables and switches the app over to Supabase Cloud, hiding the setup alert dynamically without requiring a server reboot!
 
-### 4. Custom JSON-Aware Error Middleware & 50MB Body Limits
-* **Problem**: Express's default `express.json()` body parser limits payload parsing to `100KB`. Large base64-encoded document files (which grow by ~33%) easily exceeded this, causing Express to throw a `PayloadTooLargeError` and serve a default HTML page that crashed the client-side JSON parser.
-* **Solution**:
-  * Configured Express body-parser limits in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to accept JSON and url-encoded payloads up to **50MB** (`{ limit: '50mb' }`).
-  * Built a custom Express error-handling middleware at the very end of [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js):
-    ```javascript
-    app.use((err, req, res, next) => {
-        if (err.type === 'entity.too.large' || err.status === 413) {
-            return res.status(413).json({ success: false, error: 'File is too large! Maximum allowed upload size is 35MB.' });
-        }
-        res.status(err.status || 500).json({ success: false, error: err.message || 'An unexpected error occurred.' });
-    });
-    ```
-    This guarantees that even if a payload limit is hit, the server responds with a perfect JSON payload, allowing the client to show a premium error warning rather than crashing.
+### 4. Robust Response Handling & Express Limits
+* **Safe HTML-Stripping Fetch Parser**: Configured `safeFetchJson()` in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js) to inspect response content. If a server gateway or CDN throws a fallback HTML error (like `502 Bad Gateway` or `413 Payload Too Large`), the helper intercepts the raw tags, strips HTML content using regex, isolates a clean 120-character summary error string, and alerts the user cleanly rather than crashing the javascript runtime.
+* **50MB Backend Payload Tolerance**: Raised Express body-parser constraints in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to **50MB** to allow robust base64-encoded PDF/image business vault document uploads.
+* **JSON-Aware Error Boundary**: Registered a custom Express error-boundary middleware returning structured error strings (`res.status(413).json()`), completely avoiding raw HTML error loops and protecting frontend state.
 
 ---
 
 ## 🚀 Live Cloud Deployment Status
 
-The updated files have been successfully pushed to your GitHub repository:
-* **Commit**: `fd37bfb` — *fix: resolve Supabase schema cache table check errors, dynamic table health diagnostics, safe fetch HTML stripping utility, increase body parsing limits, and stop forced default credential change password modal*
-* **Triggered Pipeline**: Pushing to the main branch automatically triggers Render's live build and deployment pipeline.
-* **Backend Connection Validation**:
-  ```text
-  ⚡ Initializing Database Connection...
-  ☁️  Supabase credentials found. Testing connection to Supabase Cloud...
-  🚀 Quiloo server running at: http://localhost:3000
-  ⚠️  Connected to Supabase successfully, but some tables are missing: admin_config, documents
-  👉 Action: Open your Supabase SQL Editor and run the contents of db/schema.sql.
-  📦 Setting up Supabase Storage Bucket...
-  ✅ Supabase Storage bucket "quiloo-files" already exists.
-  ```
-  The Quiloo system is completely secure, and dynamic self-healing diagnostics will guide you in creating any missing cloud tables immediately.
-
-### 5. Dynamic Auto-Dismissing Banner Check (Zero-Reboot Setup)
-* **Problem**: Previously, when the backend checked table existence at startup, it cached the status. If the tables were missing, the banner remained on the frontend indefinitely even after the user successfully ran `db/schema.sql`, until they manually rebooted the server.
-* **Solution**: Implemented an asynchronous `verifyTablesExist()` function in [db.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/db.js) which dynamically re-queries Supabase Cloud if the banner is currently active. Refactored the `/api/status` endpoint in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to call this asynchronously. As soon as you successfully run the SQL script in your dashboard, the next page load or polling check automatically detects the new tables, disables the alert banner, and switches the system over to your live Supabase Cloud database instantly without requiring a server restart!
+The application assets are fully written, tested locally, and prepared for cloud synchronization:
+1. **PWA Static Assets**: Static files (`manifest.json`, `sw.js`, and Android/iOS glassmorphic icons) are active in `src/public`.
+2. **Mobile Layout Styles**: Responsive collapsible card timeline, compact navigation toggles, sliding mobile menus, and chart constraints are written in `style.css` and `app.js`.
+3. **Database & Storage Vaults**: Fully synchronized with self-healing tables and large-file base64 payload handlers.

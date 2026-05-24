@@ -2,6 +2,15 @@
    QUILOO FRONT-END CORE INTERACTION ENGINE
    ========================================================================== */
 
+// Register PWA Service Worker for Offline Caching and Installability
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+            .then(reg => console.log('🚀 [PWA] Service Worker registered successfully scope:', reg.scope))
+            .catch(err => console.warn('⚠️ [PWA] Service Worker registration failed:', err));
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
 
     // --- STATE VARIABLES ---
@@ -12,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let allDocuments = []; // Stores documents for client-side search and category filtering
     let activeFilter = 'All';
     let searchPhrase = '';
+    let deferredPrompt = null; // Stashes the PWA installation trigger event
 
     const currencyFormatter = new Intl.NumberFormat('en-IN', {
         style: 'currency',
@@ -23,6 +33,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- DOM ELEMENT CACHING ---
     const dbBadge = document.getElementById('db-status-badge');
     const dbAlertBanner = document.getElementById('db-alert-banner');
+    const pwaBanner = document.getElementById('pwa-install-banner');
+    const btnPwaInstall = document.getElementById('btn-pwa-install');
+    const btnPwaDismiss = document.getElementById('btn-pwa-dismiss');
 
     // Controls & Persistent Agreement Settings
     const agreementStartInput = document.getElementById('agreement-start-input');
@@ -56,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ledgerTableBody = document.getElementById('ledger-table-body');
     const ledgerRowsBadge = document.getElementById('ledger-rows-badge');
     const ledgerEmptyState = document.getElementById('ledger-empty-state');
+    const ledgerCardsMobile = document.getElementById('ledger-cards-mobile');
 
     // Installment & EMI Card
     const installmentCard = document.getElementById('installment-estimator-card');
@@ -756,17 +770,27 @@ document.addEventListener('DOMContentLoaded', () => {
     // Populate chronological daily ledger
     function populateLedgerTable(ledger) {
         ledgerTableBody.innerHTML = '';
+        ledgerCardsMobile.innerHTML = '';
 
         if (!ledger || ledger.length === 0) {
             ledgerRowsBadge.innerText = '0 days';
             ledgerEmptyState.classList.remove('hidden');
+            ledgerCardsMobile.classList.add('hidden');
             return;
         }
 
         ledgerRowsBadge.innerText = `${ledger.length} day${ledger.length === 1 ? '' : 's'}`;
         ledgerEmptyState.classList.add('hidden');
 
+        // Show mobile cards container dynamically if on smaller screens
+        if (window.innerWidth <= 768) {
+            ledgerCardsMobile.classList.remove('hidden');
+        } else {
+            ledgerCardsMobile.classList.add('hidden');
+        }
+
         ledger.forEach(row => {
+            // 1. Render Desktop Table Row
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong>${row.date}</strong></td>
@@ -776,8 +800,63 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td class="text-right" style="font-weight: 700; color: var(--accent-primary);">${formatMoney(row.totalOutstandingLiability)}</td>
             `;
             ledgerTableBody.appendChild(tr);
+
+            // 2. Render Mobile Collapsible Card
+            const card = document.createElement('div');
+            card.className = 'mobile-ledger-card';
+            card.innerHTML = `
+                <div class="mobile-ledger-card-header">
+                    <span class="date-text">${row.date}</span>
+                    <div class="header-right">
+                        <span class="liability-text">${formatMoney(row.totalOutstandingLiability)}</span>
+                        <span class="card-toggle-arrow">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </span>
+                    </div>
+                </div>
+                <div class="mobile-ledger-card-details hidden">
+                    <div class="detail-row">
+                        <span class="label">Principal Base</span>
+                        <span class="val">${formatMoney(row.basePrincipal)}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Daily Accrued Interest</span>
+                        <span class="val interest">₹${row.dailyInterestAccrued.toFixed(4)}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Cumulative Accrued Interest</span>
+                        <span class="val interest">${formatMoney(row.cumulativeInterestAccrued)}</span>
+                    </div>
+                </div>
+            `;
+
+            // Toggle expansion collapse detailed metrics when card clicked
+            card.addEventListener('click', () => {
+                const details = card.querySelector('.mobile-ledger-card-details');
+                const isExpanded = card.classList.toggle('expanded');
+                if (isExpanded) {
+                    details.classList.remove('hidden');
+                } else {
+                    details.classList.add('hidden');
+                }
+            });
+
+            ledgerCardsMobile.appendChild(card);
         });
     }
+
+    // Attach resize listener to toggle mobile cards visibility dynamically
+    window.addEventListener('resize', () => {
+        if (ledgerCardsMobile) {
+            if (window.innerWidth <= 768) {
+                ledgerCardsMobile.classList.remove('hidden');
+            } else {
+                ledgerCardsMobile.classList.add('hidden');
+            }
+        }
+    });
 
     // Render interactive Area Graph
     function renderChart(ledger) {
@@ -888,10 +967,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         ticks: {
                             color: '#94a3b8',
                             font: {
-                                size: 10,
+                                size: window.innerWidth <= 768 ? 8 : 10,
                                 family: 'Inter'
                             },
-                            maxTicksLimit: 10
+                            maxTicksLimit: window.innerWidth <= 768 ? 5 : 10
                         }
                     },
                     y: {
@@ -902,10 +981,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         ticks: {
                             color: '#94a3b8',
                             font: {
-                                size: 10,
+                                size: window.innerWidth <= 768 ? 8 : 10,
                                 family: 'Inter'
                             },
                             callback: function (value) {
+                                if (window.innerWidth <= 768) {
+                                    if (value >= 10000000) return '₹' + (value / 10000000).toFixed(1) + 'Cr';
+                                    if (value >= 100000) return '₹' + (value / 100000).toFixed(1) + 'L';
+                                    if (value >= 1000) return '₹' + (value / 1000).toFixed(1) + 'K';
+                                }
                                 return '₹' + value.toLocaleString('en-IN');
                             }
                         }
@@ -1180,6 +1264,47 @@ document.addEventListener('DOMContentLoaded', () => {
             activeFilter = e.currentTarget.getAttribute('data-filter');
             filterAndRenderDocs();
         });
+    });
+
+    // --- PWA INSTALL BANNER EVENT LISTENERS ---
+    window.addEventListener('beforeinstallprompt', (e) => {
+        // Prevent Chrome 67 and earlier from automatically showing the prompt
+        e.preventDefault();
+        // Stash the event so it can be triggered later.
+        deferredPrompt = e;
+        // Check if the user dismissed this session already
+        if (sessionStorage.getItem('pwa-banner-dismissed') !== 'true') {
+            // Show our custom glass install banner
+            pwaBanner.classList.remove('hidden');
+        }
+    });
+
+    if (btnPwaDismiss) {
+        btnPwaDismiss.addEventListener('click', () => {
+            pwaBanner.classList.add('hidden');
+            sessionStorage.setItem('pwa-banner-dismissed', 'true');
+        });
+    }
+
+    if (btnPwaInstall) {
+        btnPwaInstall.addEventListener('click', async () => {
+            if (!deferredPrompt) return;
+            // Show the native browser install prompt
+            deferredPrompt.prompt();
+            // Wait for the user to respond to the prompt
+            const { outcome } = await deferredPrompt.userChoice;
+            console.log(`[PWA] User choice outcome: ${outcome}`);
+            // Clear deferred prompt variable
+            deferredPrompt = null;
+            pwaBanner.classList.add('hidden');
+        });
+    }
+
+    // Hide banner when app is installed successfully
+    window.addEventListener('appinstalled', () => {
+        console.log('🎉 [PWA] Quiloo was successfully installed on home screen!');
+        pwaBanner.classList.add('hidden');
+        deferredPrompt = null;
     });
 
     // --- INITIAL BOOTSTRAP ---

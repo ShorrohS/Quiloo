@@ -1358,4 +1358,206 @@ body {
     }
 }
 
+/* --- PWA INSTALL BANNER STYLING --- */
+.pwa-install-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background: rgba(18, 22, 28, 0.9);
+    border-bottom: 1px solid rgba(139, 92, 246, 0.25);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    padding: 0.75rem 1rem;
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+    animation: slide-down 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pwa-install-content {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.pwa-install-icon {
+    font-size: 2rem;
+    flex-shrink: 0;
+}
+
+.pwa-install-text {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.pwa-install-text strong {
+    font-family: var(--font-heading);
+    font-size: 0.95rem;
+    color: #fff;
+}
+
+.pwa-install-text span {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
+.pwa-install-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* --- MOBILE COLLAPSIBLE LEDGER TIMELINE CARDS --- */
+.mobile-ledger-cards-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0 1rem 1rem 1rem;
+}
+
+.mobile-ledger-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1rem;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.mobile-ledger-card:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.mobile-ledger-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.mobile-ledger-card-header .date-text {
+    font-family: var(--font-heading);
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #fff;
+}
+
+.mobile-ledger-card-header .header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.mobile-ledger-card-header .liability-text {
+    font-family: var(--font-heading);
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--accent-primary);
+}
+
+.mobile-ledger-card-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px dashed rgba(255, 255, 255, 0.06);
+    animation: fade-slide-down 0.3s ease-out;
+}
+
+.mobile-ledger-card-details.hidden {
+    display: none !important;
+}
+
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+}
+
+.detail-row .label {
+    color: var(--color-text-muted);
+}
+
+.detail-row .val {
+    font-family: monospace;
+    font-weight: 600;
+    color: #fff;
+}
+
+.detail-row .val.interest {
+    color: var(--accent-warning);
+}
+
+.card-toggle-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--color-text-muted);
+    transition: transform 0.3s ease;
+}
+
+.mobile-ledger-card.expanded .card-toggle-arrow {
+    transform: rotate(180deg);
+}
+
+/* Animations */
+@keyframes slide-down {
+    from { transform: translateY(-100%); }
+    to { transform: translateY(0); }
+}
+
+@keyframes fade-slide-down {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- MOBILE SPECIFIC LAYOUT ADJUSTMENTS (max-width: 768px) --- */
+@media (max-width: 768px) {
+    .dashboard-grid {
+        grid-template-columns: 1fr !important;
+    }
+    
+    /* Make tables hide cleanly on mobile and cards show */
+    .ledger-table-desktop-wrapper {
+        display: none !important;
+    }
+    
+    /* Touch target dimensions increase */
+    input, select, textarea, .btn {
+        min-height: 48px !important;
+    }
+    
+    /* Sliding Bottom Sheets for Modals */
+    .modal {
+        align-items: flex-end !important; /* Align sheets to bottom */
+    }
+    
+    .modal-card {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-top-left-radius: 20px !important;
+        border-top-right-radius: 20px !important;
+        animation: slide-up-sheet 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        box-shadow: 0 -8px 32px rgba(0,0,0,0.6) !important;
+    }
+    
+    @keyframes slide-up-sheet {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+    }
+}
+
 
