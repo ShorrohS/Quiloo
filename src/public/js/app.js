@@ -81,14 +81,40 @@ document.addEventListener('DOMContentLoaded', () => {
             dbBadge.className = 'db-status-badge';
             
             if (data.success) {
-                if (data.status.isDemoMode) {
+                const status = data.status;
+                if (status.dbType === 'supabase') {
+                    if (status.showSupabaseInstructions) {
+                        dbBadge.classList.add('demo');
+                        dbBadge.querySelector('.status-label').innerText = 'Supabase: Table Missing';
+                        dbAlertBanner.classList.remove('hidden');
+                        
+                        // Update Alert Banner details for Supabase specifically
+                        dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Table Missing';
+                        dbAlertBanner.querySelector('p').innerHTML = 'Connected to your Supabase Cloud project successfully, but the <strong>transactions</strong> table was not found in your schema cache. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!';
+                        
+                        const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
+                        instructions.innerHTML = `
+                            <p class="instructions-title">To initialize the table in Supabase Cloud:</p>
+                            <ol>
+                                <li>Open your <a href="https://supabase.com" target="_blank" style="color: #8b5cf6; text-decoration: underline; font-weight: 600;">Supabase Dashboard</a> and open your <strong>Quiloo</strong> project.</li>
+                                <li>Go to the <strong>SQL Editor</strong> in the left navigation sidebar.</li>
+                                <li>Click <strong>New query</strong>, copy the contents of your local <code>db/schema.sql</code> file, and paste it.</li>
+                                <li>Click <strong>Run</strong>. Once the query executes successfully, refresh this page!</li>
+                            </ol>
+                        `;
+                    } else {
+                        dbBadge.classList.add('connected');
+                        dbBadge.querySelector('.status-label').innerText = 'Supabase Cloud (Connected)';
+                        dbAlertBanner.classList.add('hidden');
+                    }
+                } else if (status.dbType === 'postgres') {
+                    dbBadge.classList.add('connected');
+                    dbBadge.querySelector('.status-label').innerText = `Postgres: ${status.connectionConfig.database}`;
+                    dbAlertBanner.classList.add('hidden');
+                } else {
                     dbBadge.classList.add('demo');
                     dbBadge.querySelector('.status-label').innerText = 'Demo Mode (In-Memory)';
                     dbAlertBanner.classList.remove('hidden');
-                } else {
-                    dbBadge.classList.add('connected');
-                    dbBadge.querySelector('.status-label').innerText = `Postgres: ${data.status.connectionConfig.database}`;
-                    dbAlertBanner.classList.add('hidden');
                 }
             } else {
                 throw new Error('Invalid status check payload');

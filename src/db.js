@@ -1,14 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config();
 
 let pool = null;
-let isDemoMode = false;
+let supabase = null;
+
+// Database Connection States
+// Possible values: 'supabase' | 'postgres' | 'demo'
+let dbType = 'demo'; 
 let dbErrorDetails = null;
+let showSupabaseInstructions = false;
 
 // In-Memory Database for Demo Mode Fallback
-// Pre-seeded with dynamic real-world transactions for a beautiful first-look demonstration
 let memoryTransactions = [
     {
         id: 1,
@@ -45,8 +50,8 @@ let memoryTransactions = [
 ];
 let memoryNextId = 5;
 
-// Build PostgreSQL Pool Config
-const poolConfig = process.env.DATABASE_URL
+// Build Local PostgreSQL Pool Config
+const pgConfig = process.env.DATABASE_URL
     ? { connectionString: process.env.DATABASE_URL }
     : {
           user: process.env.PGUSER || 'postgres',
@@ -56,44 +61,88 @@ const poolConfig = process.env.DATABASE_URL
           database: process.env.PGDATABASE || 'eggtracker',
       };
 
-// We will attempt connection with a short timeout to prevent slow startup
 const connectionTimeout = 2000; // 2 seconds
 
 async function initializeDatabase() {
-    console.log('🔌 Connecting to PostgreSQL database...');
+    console.log('⚡ Initializing Database Connection...');
     
-    // Create pool
+    // TIER 1: SUPABASE CLOUD
+    if (process.env.SUPABASE_URL && process.env.SUPABASE_KEY) {
+        console.log('☁️  Supabase credentials found. Testing connection to Supabase Cloud...');
+        try {
+            supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            
+            // Perform test query to check table existence & API keys validity
+            const { data, error } = await supabase
+                .from('transactions')
+                .select('id')
+                .limit(1);
+                
+            if (error) {
+                // If it's a table-missing error, let's capture it and keep Supabase mode active
+                // but guide the user to create the table
+                if (error.code === 'PGRST116' || error.message.includes('does not exist') || error.message.includes('Could not find the table') || error.code === '42P01') {
+                    dbType = 'supabase';
+                    showSupabaseInstructions = true;
+                    dbErrorDetails = 'Table "transactions" does not exist in your Supabase project.';
+                    console.warn('⚠️  Connected to Supabase successfully, but the "transactions" table is missing!');
+                    console.warn('👉 Action: Open your Supabase SQL Editor and run the contents of db/schema.sql.');
+                    return;
+                } else {
+                    throw error;
+                }
+            }
+
+            dbType = 'supabase';
+            showSupabaseInstructions = false;
+            dbErrorDetails = null;
+            console.log('✅ Connected to Supabase Cloud Database successfully!');
+            return;
+
+        } catch (err) {
+            console.warn(`⚠️  Supabase Cloud connection failed: ${err.message}`);
+            dbErrorDetails = `Supabase Error: ${err.message}`;
+            console.log('🔄 Falling back to Tier 2 (Local PostgreSQL)...');
+        }
+    }
+
+    // TIER 2: LOCAL POSTGRESQL
+    console.log('🔌 Connecting to local PostgreSQL database...');
     pool = new Pool({
-        ...poolConfig,
+        ...pgConfig,
         connectionTimeoutMillis: connectionTimeout
     });
 
     try {
-        // Attempt a quick connection test query
         const client = await pool.connect();
-        console.log('✅ Connected to PostgreSQL database successfully!');
         client.release();
         
-        isDemoMode = false;
+        dbType = 'postgres';
+        showSupabaseInstructions = false;
         dbErrorDetails = null;
+        console.log('✅ Connected to local PostgreSQL database successfully!');
 
-        // Auto-run schema runner if needed
-        await ensureSchemaExists();
+        // Run local schema runner if needed
+        await ensureLocalSchemaExists();
 
     } catch (err) {
-        isDemoMode = true;
-        dbErrorDetails = err.message;
+        // TIER 3: IN-MEMORY DEMO FALLBACK
+        dbType = 'demo';
+        showSupabaseInstructions = false;
+        dbErrorDetails = dbErrorDetails 
+            ? `${dbErrorDetails} | Postgres Error: ${err.message}`
+            : `Postgres Error: ${err.message}`;
         
         console.warn('⚠️  PostgreSQL Database Connection Failed.');
         console.warn(`Reason: ${err.message}`);
         console.warn('🚀 EGGTRACKER will run in In-Memory Demo Mode with pre-seeded data.');
-        console.warn('Customize database settings in the `.env` file to establish a database connection.');
+        console.warn('Check Supabase API keys or local PostgreSQL settings in the `.env` file.');
     }
 }
 
-async function ensureSchemaExists() {
+// Local PostgreSQL Schema Runner
+async function ensureLocalSchemaExists() {
     try {
-        // Check if table 'transactions' exists
         const checkTableQuery = `
             SELECT EXISTS (
                 SELECT FROM information_schema.tables 
@@ -104,63 +153,76 @@ async function ensureSchemaExists() {
         const tableExists = res.rows[0].exists;
 
         if (!tableExists) {
-            console.log('🗂️  Table "transactions" not found. Initializing schema automatically...');
+            console.log('🗂️  Table "transactions" not found in local PG. Initializing schema automatically...');
             const schemaPath = path.join(__dirname, '../db/schema.sql');
             
             if (fs.existsSync(schemaPath)) {
                 const schemaSql = fs.readFileSync(schemaPath, 'utf8');
                 await pool.query(schemaSql);
-                console.log('🎉 Database tables and indexes created successfully from db/schema.sql!');
+                console.log('🎉 Database tables created successfully from db/schema.sql!');
             } else {
-                console.error(`❌ Could not locate schema file at: ${schemaPath}`);
                 throw new Error('schema.sql file missing');
             }
-        } else {
-            console.log('🗂️  Database schema is up to date.');
         }
     } catch (err) {
-        console.error('❌ Failed to verify or run database schema:', err.message);
+        console.error('❌ Failed to run local database schema:', err.message);
         throw err;
     }
 }
 
-// Database Status Getter
+// Get Connection Status Details
 function getStatus() {
     return {
-        isDemoMode,
+        dbType, // 'supabase' | 'postgres' | 'demo'
         errorMessage: dbErrorDetails,
+        showSupabaseInstructions,
         connectionConfig: {
-            host: poolConfig.host || 'localhost',
-            port: poolConfig.port || 5432,
-            database: poolConfig.database || 'eggtracker',
-            user: poolConfig.user || 'postgres'
+            supabaseUrl: process.env.SUPABASE_URL || null,
+            host: pgConfig.host || 'localhost',
+            port: pgConfig.port || 5432,
+            database: pgConfig.database || 'eggtracker',
+            user: pgConfig.user || 'postgres'
         }
     };
 }
 
-// CRUD Operations
+// CRUD OPERATIONS
 
-// Get all transactions
+// 1. Get all transactions
 async function getTransactions() {
-    if (isDemoMode) {
-        // Return sorted by date ascending
-        return [...memoryTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+    if (dbType === 'supabase' && !showSupabaseInstructions) {
+        try {
+            const { data, error } = await supabase
+                .from('transactions')
+                .select('*')
+                .order('date', { ascending: true })
+                .order('id', { ascending: true });
+                
+            if (error) throw error;
+            return data;
+        } catch (err) {
+            console.error('Supabase fetch failed. Falling back to memory.', err.message);
+            return [...memoryTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
     }
 
-    try {
-        const query = 'SELECT * FROM transactions ORDER BY date ASC, id ASC';
-        const res = await pool.query(query);
-        return res.rows;
-    } catch (err) {
-        console.error('Database query failed. Returning memory copy.', err.message);
-        // Fall back to memory copy temporarily if DB goes down during runtime
-        return [...memoryTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+    if (dbType === 'postgres') {
+        try {
+            const query = 'SELECT * FROM transactions ORDER BY date ASC, id ASC';
+            const res = await pool.query(query);
+            return res.rows;
+        } catch (err) {
+            console.error('Local database query failed. Returning memory copy.', err.message);
+            return [...memoryTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
     }
+
+    // Default In-Memory / Demo fallback
+    return [...memoryTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
 }
 
-// Add a transaction
+// 2. Add a transaction
 async function addTransaction({ date, amount, type, notes }) {
-    // Validate inputs
     const parsedAmount = Math.abs(parseFloat(amount));
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
         throw new Error('Amount must be a positive number');
@@ -172,63 +234,111 @@ async function addTransaction({ date, amount, type, notes }) {
         throw new Error('A valid date is required');
     }
 
-    const txDate = new Date(date);
-    
-    if (isDemoMode) {
-        const newTx = {
-            id: memoryNextId++,
-            date: date,
-            amount: parsedAmount,
-            type: type,
-            notes: notes || '',
-            created_at: new Date()
-        };
-        memoryTransactions.push(newTx);
-        return newTx;
+    // Format transaction date to match database storage without timezones
+    const formattedDate = date;
+
+    if (dbType === 'supabase') {
+        if (showSupabaseInstructions) {
+            throw new Error('Supabase transactions table is missing. Run the SQL schema to enable writes.');
+        }
+        try {
+            const { data, error } = await supabase
+                .from('transactions')
+                .insert([{ 
+                    date: formattedDate, 
+                    amount: parsedAmount, 
+                    type, 
+                    notes: notes || '' 
+                }])
+                .select();
+                
+            if (error) throw error;
+            return data[0];
+        } catch (err) {
+            console.error('Supabase write failed.', err.message);
+            throw err;
+        }
     }
 
-    try {
-        const query = `
-            INSERT INTO transactions (date, amount, type, notes)
-            VALUES ($1, $2, $3, $4)
-            RETURNING *
-        `;
-        const values = [txDate, parsedAmount, type, notes || ''];
-        const res = await pool.query(query, values);
-        return res.rows[0];
-    } catch (err) {
-        console.error('Database insert failed.', err.message);
-        throw err;
+    if (dbType === 'postgres') {
+        try {
+            const query = `
+                INSERT INTO transactions (date, amount, type, notes)
+                VALUES ($1, $2, $3, $4)
+                RETURNING *
+            `;
+            const values = [new Date(formattedDate), parsedAmount, type, notes || ''];
+            const res = await pool.query(query, values);
+            return res.rows[0];
+        } catch (err) {
+            console.error('Local database insert failed.', err.message);
+            throw err;
+        }
     }
+
+    // In-memory write
+    const newTx = {
+        id: memoryNextId++,
+        date: formattedDate,
+        amount: parsedAmount,
+        type: type,
+        notes: notes || '',
+        created_at: new Date()
+    };
+    memoryTransactions.push(newTx);
+    return newTx;
 }
 
-// Delete a transaction
+// 3. Delete a transaction
 async function deleteTransaction(id) {
     const txId = parseInt(id);
     if (isNaN(txId)) {
         throw new Error('Invalid transaction ID');
     }
 
-    if (isDemoMode) {
-        const index = memoryTransactions.findIndex(tx => tx.id === txId);
-        if (index === -1) {
-            throw new Error(`Transaction with ID ${txId} not found`);
+    if (dbType === 'supabase') {
+        if (showSupabaseInstructions) {
+            throw new Error('Supabase database is not initialized yet.');
         }
-        const deleted = memoryTransactions.splice(index, 1);
-        return deleted[0];
+        try {
+            const { data, error } = await supabase
+                .from('transactions')
+                .delete()
+                .eq('id', txId)
+                .select();
+                
+            if (error) throw error;
+            if (!data || data.length === 0) {
+                throw new Error(`Transaction with ID ${txId} not found`);
+            }
+            return data[0];
+        } catch (err) {
+            console.error('Supabase delete failed.', err.message);
+            throw err;
+        }
     }
 
-    try {
-        const query = 'DELETE FROM transactions WHERE id = $1 RETURNING *';
-        const res = await pool.query(query, [txId]);
-        if (res.rowCount === 0) {
-            throw new Error(`Transaction with ID ${txId} not found`);
+    if (dbType === 'postgres') {
+        try {
+            const query = 'DELETE FROM transactions WHERE id = $1 RETURNING *';
+            const res = await pool.query(query, [txId]);
+            if (res.rowCount === 0) {
+                throw new Error(`Transaction with ID ${txId} not found`);
+            }
+            return res.rows[0];
+        } catch (err) {
+            console.error('Local database delete failed.', err.message);
+            throw err;
         }
-        return res.rows[0];
-    } catch (err) {
-        console.error('Database delete failed.', err.message);
-        throw err;
     }
+
+    // In-memory delete
+    const index = memoryTransactions.findIndex(tx => tx.id === txId);
+    if (index === -1) {
+        throw new Error(`Transaction with ID ${txId} not found`);
+    }
+    const deleted = memoryTransactions.splice(index, 1);
+    return deleted[0];
 }
 
 module.exports = {
