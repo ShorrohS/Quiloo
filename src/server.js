@@ -68,9 +68,9 @@ function verifyAdminToken(req, res, next) {
 }
 
 // Endpoint: Database connection status and details
-app.get('/api/status', (req, res) => {
+app.get('/api/status', async (req, res) => {
     try {
-        const status = db.getStatus();
+        const status = await db.verifyTablesExist();
         res.json({
             success: true,
             status: status

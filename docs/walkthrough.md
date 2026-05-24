@@ -62,3 +62,7 @@ The updated files have been successfully pushed to your GitHub repository:
   ✅ Supabase Storage bucket "quiloo-files" already exists.
   ```
   The Quiloo system is completely secure, and dynamic self-healing diagnostics will guide you in creating any missing cloud tables immediately.
+
+### 5. Dynamic Auto-Dismissing Banner Check (Zero-Reboot Setup)
+* **Problem**: Previously, when the backend checked table existence at startup, it cached the status. If the tables were missing, the banner remained on the frontend indefinitely even after the user successfully ran `db/schema.sql`, until they manually rebooted the server.
+* **Solution**: Implemented an asynchronous `verifyTablesExist()` function in [db.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/db.js) which dynamically re-queries Supabase Cloud if the banner is currently active. Refactored the `/api/status` endpoint in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to call this asynchronously. As soon as you successfully run the SQL script in your dashboard, the next page load or polling check automatically detects the new tables, disables the alert banner, and switches the system over to your live Supabase Cloud database instantly without requiring a server restart!

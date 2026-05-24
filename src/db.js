@@ -589,9 +589,44 @@ async function deleteDocument(id) {
     return deleted[0];
 }
 
+async function verifyTablesExist() {
+    if (dbType === 'supabase' && showSupabaseInstructions) {
+        console.log('🔄 Dynamically re-checking Supabase Cloud tables existence...');
+        try {
+            const testTx = await supabase.from('transactions').select('id').limit(1);
+            const testConfig = await supabase.from('admin_config').select('key').limit(1);
+            const testDocs = await supabase.from('documents').select('id').limit(1);
+
+            const missingTables = [];
+            function isMissingTableError(err) {
+                if (!err) return false;
+                const msg = err.message || '';
+                const code = err.code || '';
+                return code === 'PGRST116' || code === '42P01' || msg.includes('does not exist') || msg.includes('Could not find the table');
+            }
+
+            if (testTx.error && isMissingTableError(testTx.error)) missingTables.push('transactions');
+            if (testConfig.error && isMissingTableError(testConfig.error)) missingTables.push('admin_config');
+            if (testDocs.error && isMissingTableError(testDocs.error)) missingTables.push('documents');
+
+            if (missingTables.length === 0) {
+                console.log('🎉 All tables detected successfully! Disabling warning instructions banner.');
+                showSupabaseInstructions = false;
+                dbErrorDetails = null;
+            } else {
+                dbErrorDetails = `Missing tables: ${missingTables.join(', ')}`;
+            }
+        } catch (err) {
+            console.error('Failed to recheck Supabase tables:', err.message);
+        }
+    }
+    return getStatus();
+}
+
 module.exports = {
     initializeDatabase,
     getStatus,
+    verifyTablesExist,
     getTransactions,
     addTransaction,
     deleteTransaction,
