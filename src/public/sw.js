@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quiloo-cache-v1';
+const CACHE_NAME = 'quiloo-cache-v2';
 const ASSETS_TO_CACHE = [
     '/',
     '/index.html',
@@ -48,32 +48,49 @@ self.addEventListener('fetch', (event) => {
         return; // Network-First straight bypass
     }
 
-    // Cache-First strategy for static assets
-    event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            if (cachedResponse) {
-                return cachedResponse;
-            }
+    // Identify if the request is for our core local assets (frequently updated during deployment)
+    const isCoreLocalAsset = 
+        url.pathname === '/' || 
+        url.pathname === '/index.html' || 
+        url.pathname === '/css/style.css' || 
+        url.pathname === '/js/app.js';
 
-            // Fallback to fetching fresh network response
-            return fetch(event.request).then((networkResponse) => {
-                // Return fresh network response directly
-                if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-                    return networkResponse;
+    if (isCoreLocalAsset) {
+        // Network-First strategy: always fetch latest from network, update cache, fallback to cache if offline
+        event.respondWith(
+            fetch(event.request).then((networkResponse) => {
+                if (networkResponse && networkResponse.status === 200) {
+                    const responseToCache = networkResponse.clone();
+                    caches.open(CACHE_NAME).then((cache) => {
+                        cache.put(event.request, responseToCache);
+                    });
+                }
+                return networkResponse;
+            }).catch(() => {
+                return caches.match(event.request);
+            })
+        );
+    } else {
+        // Cache-First strategy for static assets like fonts, icons, CDNs (rarely updated)
+        event.respondWith(
+            caches.match(event.request).then((cachedResponse) => {
+                if (cachedResponse) {
+                    return cachedResponse;
                 }
 
-                // Cache a clone of the fresh static response dynamically
-                const responseToCache = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => {
-                    cache.put(event.request, responseToCache);
+                return fetch(event.request).then((networkResponse) => {
+                    if (networkResponse && networkResponse.status === 200) {
+                        const responseToCache = networkResponse.clone();
+                        caches.open(CACHE_NAME).then((cache) => {
+                            cache.put(event.request, responseToCache);
+                        });
+                    }
+                    return networkResponse;
+                }).catch(() => {
+                    // Return the cached index.html as offline visual SPA container if network fetch fails completely
+                    return caches.match('/');
                 });
-
-                return networkResponse;
-            }).catch((err) => {
-                console.error('[Service Worker] Fetch failed offline fallback indicator:', err);
-                // Return the cached index.html as offline visual SPA container if network fetch fails completely
-                return caches.match('/');
-            });
-        })
-    );
+            })
+        );
+    }
 });
