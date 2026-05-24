@@ -511,7 +511,7 @@ body {
 /* --- DASHBOARD GRID SPANNING --- */
 .dashboard-grid {
     display: grid;
-    grid-template-columns: 350px 1fr;
+    grid-template-columns: 350px minmax(0, 1fr);
     gap: 1.5rem;
 }
 
@@ -524,12 +524,14 @@ body {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+    min-width: 0;
 }
 
 .main-content {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+    min-width: 0;
 }
 
 /* --- CARD STRUCTURES --- */
@@ -538,6 +540,8 @@ body {
     justify-content: space-between;
     align-items: center;
     padding: 1.25rem 1.5rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
 }
 
 .card-header.border-bottom {
@@ -853,6 +857,7 @@ body {
 
 .ledger-table {
     width: 100%;
+    min-width: 850px;
     border-collapse: collapse;
     font-size: 0.88rem;
     text-align: left;
@@ -961,7 +966,7 @@ body {
 /* --- RESPONSIVE ADAPTATIONS --- */
 @media (max-width: 1100px) {
     .dashboard-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
     
     .left-sidebar {
@@ -1266,7 +1271,7 @@ body {
 
 @media (max-width: 1200px) {
     .dashboard-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 1.5rem;
     }
     
@@ -1524,7 +1529,7 @@ body {
 /* --- MOBILE SPECIFIC LAYOUT ADJUSTMENTS (max-width: 768px) --- */
 @media (max-width: 768px) {
     .dashboard-grid {
-        grid-template-columns: 1fr !important;
+        grid-template-columns: minmax(0, 1fr) !important;
     }
     
     /* Make tables hide cleanly on mobile and cards show */
