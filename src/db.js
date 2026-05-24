@@ -174,6 +174,50 @@ async function ensureLocalSchemaExists() {
                 console.warn('⚠️  Could not update local transactions constraint:', err.message);
             }
         }
+
+        // Dynamic checks and migrations for new admin tables locally
+        const checkConfigTable = await pool.query(`
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_name = 'admin_config'
+            );
+        `);
+        if (!checkConfigTable.rows[0].exists) {
+            console.log('🗂️  Table "admin_config" not found locally. Initializing and seeding defaults...');
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS admin_config (
+                    key VARCHAR(50) PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                INSERT INTO admin_config (key, value) VALUES
+                ('admin_username', 'admin'),
+                ('admin_password', 'admin123'),
+                ('admin_email', 'rohit04bl@iimklive.com'),
+                ('agreement_start_date', ''),
+                ('agreement_end_date', ''),
+                ('agreement_interest_rate', '14')
+                ON CONFLICT (key) DO NOTHING;
+            `);
+        }
+
+        const checkDocsTable = await pool.query(`
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_name = 'documents'
+            );
+        `);
+        if (!checkDocsTable.rows[0].exists) {
+            console.log('🗂️  Table "documents" not found locally. Creating docs table...');
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS documents (
+                    id SERIAL PRIMARY KEY,
+                    filename VARCHAR(255) NOT NULL,
+                    file_path TEXT NOT NULL,
+                    file_url TEXT NOT NULL,
+                    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            `);
+        }
     } catch (err) {
         console.error('❌ Failed to run local database schema:', err.message);
         throw err;
@@ -351,10 +395,168 @@ async function deleteTransaction(id) {
     return deleted[0];
 }
 
+// --- ADMIN CONFIG & DOCUMENTS OPERATIONS ---
+
+let memoryConfigs = {
+    admin_username: 'admin',
+    admin_password: 'admin123',
+    admin_email: 'rohit04bl@iimklive.com',
+    agreement_start_date: '',
+    agreement_end_date: '',
+    agreement_interest_rate: '14'
+};
+let memoryDocuments = [];
+let memoryDocNextId = 1;
+
+async function getAdminConfig() {
+    if (dbType === 'supabase') {
+        const { data, error } = await supabase.from('admin_config').select('*');
+        if (error) {
+            console.error('Supabase fetch config failed:', error.message);
+            return memoryConfigs;
+        }
+        const config = {};
+        data.forEach(row => {
+            config[row.key] = row.value;
+        });
+        return config;
+    }
+
+    if (dbType === 'postgres') {
+        try {
+            const res = await pool.query('SELECT * FROM admin_config');
+            const config = {};
+            res.rows.forEach(row => {
+                config[row.key] = row.value;
+            });
+            return config;
+        } catch (err) {
+            console.error('Local PG fetch config failed:', err.message);
+            return memoryConfigs;
+        }
+    }
+
+    return memoryConfigs;
+}
+
+async function updateAdminConfig(key, value) {
+    if (dbType === 'supabase') {
+        const { error } = await supabase
+            .from('admin_config')
+            .upsert([{ key, value }]);
+        if (error) throw error;
+        return { key, value };
+    }
+
+    if (dbType === 'postgres') {
+        const query = `
+            INSERT INTO admin_config (key, value)
+            VALUES ($1, $2)
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+            RETURNING *
+        `;
+        const res = await pool.query(query, [key, value]);
+        return res.rows[0];
+    }
+
+    memoryConfigs[key] = value;
+    return { key, value };
+}
+
+async function getDocuments() {
+    if (dbType === 'supabase') {
+        const { data, error } = await supabase
+            .from('documents')
+            .select('*')
+            .order('uploaded_at', { ascending: false });
+        if (error) {
+            console.error('Supabase fetch docs failed:', error.message);
+            return memoryDocuments;
+        }
+        return data;
+    }
+
+    if (dbType === 'postgres') {
+        try {
+            const res = await pool.query('SELECT * FROM documents ORDER BY uploaded_at DESC');
+            return res.rows;
+        } catch (err) {
+            console.error('Local PG fetch docs failed:', err.message);
+            return memoryDocuments;
+        }
+    }
+
+    return memoryDocuments;
+}
+
+async function addDocument({ filename, file_path, file_url }) {
+    if (dbType === 'supabase') {
+        const { data, error } = await supabase
+            .from('documents')
+            .insert([{ filename, file_path, file_url }])
+            .select();
+        if (error) throw error;
+        return data[0];
+    }
+
+    if (dbType === 'postgres') {
+        const query = `
+            INSERT INTO documents (filename, file_path, file_url)
+            VALUES ($1, $2, $3)
+            RETURNING *
+        `;
+        const res = await pool.query(query, [filename, file_path, file_url]);
+        return res.rows[0];
+    }
+
+    const newDoc = {
+        id: memoryDocNextId++,
+        filename,
+        file_path,
+        file_url,
+        uploaded_at: new Date()
+    };
+    memoryDocuments.unshift(newDoc);
+    return newDoc;
+}
+
+async function deleteDocument(id) {
+    const docId = parseInt(id);
+    if (isNaN(docId)) throw new Error('Invalid document ID');
+
+    if (dbType === 'supabase') {
+        const { data, error } = await supabase
+            .from('documents')
+            .delete()
+            .eq('id', docId)
+            .select();
+        if (error) throw error;
+        if (!data || data.length === 0) throw new Error('Document not found');
+        return data[0];
+    }
+
+    if (dbType === 'postgres') {
+        const query = 'DELETE FROM documents WHERE id = $1 RETURNING *';
+        const res = await pool.query(query, [docId]);
+        if (res.rowCount === 0) throw new Error('Document not found');
+        return res.rows[0];
+    }
+
+    const idx = memoryDocuments.findIndex(d => d.id === docId);
+    if (idx === -1) throw new Error('Document not found');
+    const deleted = memoryDocuments.splice(idx, 1);
+    return deleted[0];
+}
+
 module.exports = {
     initializeDatabase,
     getStatus,
     getTransactions,
     addTransaction,
-    deleteTransaction
+    deleteTransaction,
+    getAdminConfig,
+    updateAdminConfig,
+    getDocuments,
+    addDocument,
+    deleteDocument
 };

@@ -1,11 +1,14 @@
 /* ==========================================================================
-   EGGTRACKER FRONT-END CORE INTERACTION ENGINE
+   QUILOO FRONT-END CORE INTERACTION ENGINE
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => {
 
     // --- STATE VARIABLES ---
     let ledgerChart = null;
+    let adminToken = localStorage.getItem('adminToken') || null;
+    let isAdmin = !!adminToken;
+
     const currencyFormatter = new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'USD',
@@ -17,10 +20,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const dbBadge = document.getElementById('db-status-badge');
     const dbAlertBanner = document.getElementById('db-alert-banner');
 
-    // Controls
-    const interestInput = document.getElementById('interest-rate-input');
+    // Controls & Persistent Agreement Settings
+    const agreementStartInput = document.getElementById('agreement-start-input');
+    const agreementEndInput = document.getElementById('agreement-end-input');
+    const agreementRateInput = document.getElementById('agreement-rate-input');
+    const btnSaveSettings = document.getElementById('btn-save-settings');
     const targetDateInput = document.getElementById('calculation-date-input');
-    const agreementDateInput = document.getElementById('agreement-date-input');
     const btnRecalculate = document.getElementById('btn-recalculate');
 
     // KPI Cards
@@ -30,12 +35,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const kpiInterest = document.getElementById('kpi-cumulative-interest');
     const kpiLiability = document.getElementById('kpi-total-liability');
 
-    // Transaction Form & Lists
+    // Transaction Form, Registry & Locks
     const txForm = document.getElementById('transaction-form');
     const txTypeSelect = document.getElementById('tx-type');
     const txAmountInput = document.getElementById('tx-amount');
     const txDateInput = document.getElementById('tx-date');
     const txNotesInput = document.getElementById('tx-notes');
+    const formAdminLock = document.getElementById('form-admin-lock');
 
     const txList = document.getElementById('tx-list');
     const txCountBadge = document.getElementById('tx-count-badge');
@@ -47,13 +53,44 @@ document.addEventListener('DOMContentLoaded', () => {
     const ledgerRowsBadge = document.getElementById('ledger-rows-badge');
     const ledgerEmptyState = document.getElementById('ledger-empty-state');
 
-    // Installment & EMI Card caching
+    // Installment & EMI Card
     const installmentCard = document.getElementById('installment-estimator-card');
     const instRemainingDays = document.getElementById('installment-remaining-days');
     const instDailyAmount = document.getElementById('inst-daily-amount');
     const instMonthlyEmi = document.getElementById('inst-monthly-emi');
     const instFutureInterest = document.getElementById('inst-future-interest');
     const instTotalGoal = document.getElementById('inst-total-goal');
+
+    // Admin Action Triggers
+    const btnAdminAccess = document.getElementById('btn-admin-access');
+    const btnChangePassword = document.getElementById('btn-change-password');
+    const adminBtnLabel = document.getElementById('admin-btn-label');
+    const readOnlyBanner = document.getElementById('read-only-banner');
+
+    // Modals
+    const modalLogin = document.getElementById('modal-login');
+    const btnLoginClose = document.getElementById('btnLoginClose') || document.getElementById('btn-login-close');
+    const formLogin = document.getElementById('form-login');
+    const loginUsernameInput = document.getElementById('login-username');
+    const loginPasswordInput = document.getElementById('login-password');
+    const linkForgotPassword = document.getElementById('link-forgot-password');
+
+    const modalChangePassword = document.getElementById('modal-change-password');
+    const btnChangePassClose = document.getElementById('btnChangePassClose') || document.getElementById('btn-change-pass-close');
+    const formChangePassword = document.getElementById('form-change-password');
+    const changeNewPasswordInput = document.getElementById('change-new-password');
+
+    // Documents Vault
+    const docAdminUploader = document.getElementById('doc-admin-uploader');
+    const docUserNotice = document.getElementById('doc-user-notice');
+    const docFileInput = document.getElementById('doc-file-input');
+    const uploadProgressContainer = document.getElementById('upload-progress-container');
+    const uploadProgressBar = document.getElementById('upload-progress-bar');
+    const uploadStatusLabel = document.getElementById('upload-status-label');
+    const docLoading = document.getElementById('doc-loading');
+    const docEmptyState = document.getElementById('doc-empty-state');
+    const docGrid = document.getElementById('doc-grid');
+    const docCountBadge = document.getElementById('doc-count-badge');
 
     // --- UTILITIES ---
 
@@ -65,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${year}-${month}-${day}`;
     }
 
-    // Initialize Default Dates to Today
+    // Initialize Default Dates
     function initializeDates() {
         const today = new Date();
         const todayStr = formatDateLocal(today);
@@ -78,15 +115,98 @@ document.addEventListener('DOMContentLoaded', () => {
         return currencyFormatter.format(amount || 0);
     }
 
-    // --- API CORE CLIENTS ---
+    // Convert file to Base64
+    function fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => {
+                const base64String = reader.result.split(',')[1];
+                resolve(base64String);
+            };
+            reader.onerror = error => reject(error);
+        });
+    }
 
-    // 1. Fetch DB Status and style badges accordingly
+    // --- ADMIN SESSION MANAGEMENT & UI RESTRICTION ---
+
+    function updateUIState(newAdminState) {
+        isAdmin = newAdminState;
+        if (isAdmin) {
+            // Show lock removed, allow edits
+            formAdminLock.classList.add('hidden');
+            docAdminUploader.classList.remove('hidden');
+            docUserNotice.classList.add('hidden');
+            btnSaveSettings.classList.remove('hidden');
+            btnChangePassword.classList.remove('hidden');
+
+            // Set inputs active
+            document.querySelectorAll('.admin-only-input').forEach(input => {
+                input.readOnly = false;
+                input.disabled = false;
+                input.style.background = 'rgba(0, 0, 0, 0.25)';
+                input.style.borderStyle = 'solid';
+                input.style.color = '#fff';
+            });
+
+            // Update top action bar buttons
+            adminBtnLabel.innerText = 'Admin Logout';
+            btnAdminAccess.classList.remove('btn-secondary');
+            btnAdminAccess.classList.add('btn-primary');
+            btnAdminAccess.querySelector('svg').innerHTML = `
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 019.9-1"/>
+            `; // Open padlock SVG path
+
+            // Update Read-Only badge state
+            readOnlyBanner.innerText = 'Administrator View';
+            readOnlyBanner.style.background = 'rgba(16, 185, 129, 0.08)';
+            readOnlyBanner.style.color = 'var(--accent-success)';
+            readOnlyBanner.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+        } else {
+            // Lockdown edit capabilities
+            formAdminLock.classList.remove('hidden');
+            docAdminUploader.classList.add('hidden');
+            docUserNotice.classList.remove('hidden');
+            btnSaveSettings.classList.add('hidden');
+            btnChangePassword.classList.add('hidden');
+
+            // Force read-only configurations
+            document.querySelectorAll('.admin-only-input').forEach(input => {
+                input.readOnly = true;
+                input.disabled = true;
+                input.style.background = 'rgba(255,255,255,0.02)';
+                input.style.borderStyle = 'dashed';
+                input.style.color = 'var(--color-text-muted)';
+            });
+
+            // Update top action bar buttons
+            adminBtnLabel.innerText = 'Admin Access';
+            btnAdminAccess.classList.remove('btn-primary');
+            btnAdminAccess.classList.add('btn-secondary');
+            btnAdminAccess.querySelector('svg').innerHTML = `
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+            `; // Closed padlock SVG path
+
+            // Update Read-Only badge state
+            readOnlyBanner.innerText = 'User View (Read-Only)';
+            readOnlyBanner.style.background = 'rgba(99, 102, 241, 0.05)';
+            readOnlyBanner.style.color = 'var(--color-text-muted)';
+            readOnlyBanner.style.borderColor = 'rgba(99, 102, 241, 0.1)';
+        }
+
+        // Reload data to reflect change-state (especially delete triggers)
+        loadTransactions();
+        loadDocuments();
+    }
+
+    // --- API SERVICE CALLS ---
+
+    // 1. Fetch DB Status
     async function checkDbStatus() {
         try {
             const response = await fetch('/api/status');
             const data = await response.json();
 
-            // Remove check states
             dbBadge.className = 'db-status-badge';
 
             if (data.success) {
@@ -97,7 +217,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         dbBadge.querySelector('.status-label').innerText = 'Supabase: Table Missing';
                         dbAlertBanner.classList.remove('hidden');
 
-                        // Update Alert Banner details for Supabase specifically
                         dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Table Missing';
                         dbAlertBanner.querySelector('p').innerHTML = 'Connected to your Supabase Cloud project successfully, but the <strong>transactions</strong> table was not found in your schema cache. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!';
 
@@ -136,7 +255,59 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 2. Load Transaction Record Listing
+    // 2. Load Agreement Details Configurations
+    async function loadAdminConfig() {
+        try {
+            const response = await fetch('/api/admin/config');
+            const data = await response.json();
+
+            if (data.success && data.config) {
+                const conf = data.config;
+                agreementStartInput.value = conf.agreement_start_date ? formatDateLocal(new Date(conf.agreement_start_date)) : '';
+                agreementEndInput.value = conf.agreement_end_date ? formatDateLocal(new Date(conf.agreement_end_date)) : '';
+                agreementRateInput.value = conf.agreement_interest_rate || '14';
+            }
+        } catch (err) {
+            console.error('Failed to load agreement configurations:', err);
+        }
+    }
+
+    // 3. Save Agreement Configurations
+    async function saveAdminConfig() {
+        if (!isAdmin || !adminToken) {
+            alert('Operation rejected. You must be authenticated as an administrator.');
+            return;
+        }
+
+        const start_date = agreementStartInput.value;
+        const end_date = agreementEndInput.value;
+        const interest_rate = agreementRateInput.value;
+
+        try {
+            const response = await fetch('/api/admin/config', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ start_date, end_date, interest_rate })
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                alert('Agreement configurations saved and persistently locked!');
+                await fetchAndCalculateLedger();
+            } else {
+                alert(`Save failed: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Failed to update config options:', err);
+            alert('Failed to connect to backend server.');
+        }
+    }
+
+    // 4. Load Transaction Listings
     async function loadTransactions() {
         txLoadingIndicator.classList.remove('hidden');
         txEmptyState.classList.add('hidden');
@@ -152,7 +323,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 txCountBadge.innerText = data.transactions.length;
                 txEmptyState.classList.add('hidden');
 
-                // Populate transaction nodes
                 data.transactions.forEach(tx => {
                     const formattedDate = formatDateLocal(new Date(tx.date));
                     const isDisbursement = tx.type === 'disbursement';
@@ -177,19 +347,22 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="tx-amount ${tx.type}">
                                 ${sign}${formatMoney(tx.amount)}
                             </span>
+                            ${isAdmin ? `
                             <button class="btn-delete-tx" data-id="${tx.id}" title="Delete Transaction">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
                                 </svg>
                             </button>
+                            ` : ''}
                         </div>
                     `;
 
-                    // Attach delete list trigger
-                    li.querySelector('.btn-delete-tx').addEventListener('click', async (e) => {
-                        const id = e.currentTarget.getAttribute('data-id');
-                        await deleteTransaction(id);
-                    });
+                    if (isAdmin) {
+                        li.querySelector('.btn-delete-tx').addEventListener('click', async (e) => {
+                            const id = e.currentTarget.getAttribute('data-id');
+                            await deleteTransaction(id);
+                        });
+                    }
 
                     txList.appendChild(li);
                 });
@@ -205,20 +378,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 3. Delete a Transaction
+    // 5. Delete a Transaction
     async function deleteTransaction(id) {
+        if (!isAdmin || !adminToken) {
+            alert('Access denied. Administrator session is required.');
+            return;
+        }
+
         if (!confirm('Are you sure you want to delete this transaction? All interest calculations will be retroactively adjusted.')) {
             return;
         }
 
         try {
             const response = await fetch(`/api/transactions/${id}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${adminToken}`
+                }
             });
             const data = await response.json();
 
             if (data.success) {
-                // Refresh both the listing and ledger calculations
                 await loadTransactions();
                 await fetchAndCalculateLedger();
             } else {
@@ -226,13 +406,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             console.error('Failed to execute delete API request:', err);
-            alert('Failed to connect to server to delete transaction.');
+            alert('Failed to connect to server.');
         }
     }
 
-    // 4. Fetch Ledger Calculations & Update Layout Elements
+    // 6. Fetch Ledger Calculations
     async function fetchAndCalculateLedger() {
-        // Show table loading states
         ledgerTableBody.innerHTML = `
             <tr>
                 <td colspan="5" class="table-loading">
@@ -245,10 +424,9 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         ledgerEmptyState.classList.add('hidden');
 
-        // Build query endpoints
-        const interestVal = parseFloat(interestInput.value) || 0;
+        const interestVal = parseFloat(agreementRateInput.value) || 0;
         const targetDateVal = targetDateInput.value;
-        const agreementDateVal = agreementDateInput.value || '';
+        const agreementDateVal = agreementEndInput.value || '';
         const url = `/api/ledger?interestRate=${interestVal}&currentDate=${targetDateVal}&agreementEndDate=${agreementDateVal}`;
 
         try {
@@ -268,10 +446,168 @@ document.addEventListener('DOMContentLoaded', () => {
             ledgerTableBody.innerHTML = `
                 <tr>
                     <td colspan="5" class="text-right" style="text-align: center; color: var(--accent-danger); padding: 2rem;">
-                        <strong>Calculation Error:</strong> ${err.message || 'Failed to process ledger interest mathematical loop.'}
+                        <strong>Calculation Error:</strong> ${err.message || 'Failed to process interest mathematical loop.'}
                     </td>
                 </tr>
             `;
+        }
+    }
+
+    // 7. Load Uploaded Documents Vault
+    async function loadDocuments() {
+        docLoading.classList.remove('hidden');
+        docEmptyState.classList.add('hidden');
+        docGrid.innerHTML = '';
+
+        try {
+            const response = await fetch('/api/documents');
+            const data = await response.json();
+
+            docLoading.classList.add('hidden');
+
+            if (data.success && data.documents.length > 0) {
+                docCountBadge.innerText = `${data.documents.length} document${data.documents.length === 1 ? '' : 's'}`;
+                docEmptyState.classList.add('hidden');
+
+                data.documents.forEach(doc => {
+                    const ext = doc.filename.split('.').pop().toLowerCase();
+                    const isPdf = ext === 'pdf';
+                    const fileClass = isPdf ? 'pdf' : 'image';
+                    const dateStr = formatDateLocal(new Date(doc.uploaded_at));
+
+                    const div = document.createElement('div');
+                    div.className = `doc-card ${fileClass}`;
+                    div.innerHTML = `
+                        <div class="doc-icon-title">
+                            <div class="doc-icon-wrapper">
+                                ${isPdf ? `
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                                </svg>
+                                ` : `
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+                                </svg>
+                                `}
+                            </div>
+                            <div class="doc-info">
+                                <span class="doc-name" title="${doc.filename}">${doc.filename}</span>
+                                <span class="doc-date">Uploaded on ${dateStr}</span>
+                            </div>
+                        </div>
+                        <div class="doc-actions">
+                            <a href="${doc.file_url}" target="_blank" class="btn-doc-download" title="View / Download Document">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                                </svg>
+                            </a>
+                            ${isAdmin ? `
+                            <button class="btn-doc-delete" data-id="${doc.id}" title="Remove Document">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
+                                    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 12-2h4a2 2 0 0 1 2 2v2"/>
+                                </svg>
+                            </button>
+                            ` : ''}
+                        </div>
+                    `;
+
+                    if (isAdmin) {
+                        div.querySelector('.btn-doc-delete').addEventListener('click', async (e) => {
+                            const id = e.currentTarget.getAttribute('data-id');
+                            await deleteDocument(id);
+                        });
+                    }
+
+                    docGrid.appendChild(div);
+                });
+            } else {
+                docCountBadge.innerText = '0 documents';
+                docEmptyState.classList.remove('hidden');
+            }
+        } catch (err) {
+            console.error('Failed to load documents vault:', err);
+            docLoading.classList.add('hidden');
+            docEmptyState.classList.remove('hidden');
+            docEmptyState.querySelector('p').innerText = 'Could not load vault records.';
+        }
+    }
+
+    // 8. Upload File
+    async function uploadDocument(file) {
+        if (!isAdmin || !adminToken) return;
+
+        uploadProgressContainer.classList.remove('hidden');
+        uploadProgressBar.style.width = '20%';
+        uploadStatusLabel.innerText = 'Reading file content...';
+        uploadStatusLabel.style.color = '#fff';
+
+        try {
+            const base64Data = await fileToBase64(file);
+            
+            uploadProgressBar.style.width = '50%';
+            uploadStatusLabel.innerText = 'Uploading to vault...';
+
+            const response = await fetch('/api/documents/upload', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({
+                    filename: file.name,
+                    fileData: base64Data
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                uploadProgressBar.style.width = '100%';
+                uploadStatusLabel.innerText = 'Upload successful!';
+                uploadStatusLabel.style.color = 'var(--accent-success)';
+
+                setTimeout(() => {
+                    uploadProgressContainer.classList.add('hidden');
+                    uploadStatusLabel.innerText = '';
+                }, 2000);
+
+                await loadDocuments();
+            } else {
+                throw new Error(data.error);
+            }
+        } catch (err) {
+            console.error('Upload operation failed:', err);
+            uploadProgressBar.style.width = '0%';
+            uploadStatusLabel.innerText = `Failed: ${err.message}`;
+            uploadStatusLabel.style.color = 'var(--accent-danger)';
+        }
+    }
+
+    // 9. Delete Document
+    async function deleteDocument(id) {
+        if (!isAdmin || !adminToken) return;
+
+        if (!confirm('Are you sure you want to delete this business document? This action is irreversible.')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/documents/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${adminToken}`
+                }
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                await loadDocuments();
+            } else {
+                alert(`Failed to delete document: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Delete document request failed:', err);
+            alert('Failed to connect to server.');
         }
     }
 
@@ -285,11 +621,10 @@ document.addEventListener('DOMContentLoaded', () => {
         kpiInterest.innerText = formatMoney(summary.cumulativeInterest);
         kpiLiability.innerText = formatMoney(summary.totalOutstandingLiability);
 
-        // Add subtle animation bump on reload
         const kpiValues = document.querySelectorAll('.kpi-value');
         kpiValues.forEach(el => {
             el.classList.remove('kpi-bounce');
-            void el.offsetWidth; // Trigger reflow for animation restart
+            void el.offsetWidth; // Trigger reflow
             el.classList.add('kpi-bounce');
         });
     }
@@ -339,7 +674,6 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderChart(ledger) {
         const ctx = document.getElementById('ledger-chart').getContext('2d');
 
-        // Safety: Always destroy active chart instance first to prevent layout jumping/glitching
         if (ledgerChart) {
             ledgerChart.destroy();
         }
@@ -353,7 +687,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const interests = ledger.map(item => item.cumulativeInterestAccrued);
         const liabilities = ledger.map(item => item.totalOutstandingLiability);
 
-        // Chart styling variables matching CSS tokens
         const principalColor = '#6366f1';
         const interestColor = '#f59e0b';
         const liabilityColor = '#8b5cf6';
@@ -405,7 +738,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 maintainAspectRatio: false,
                 plugins: {
                     legend: {
-                        display: false // We use our own customized header legend labels
+                        display: false
                     },
                     tooltip: {
                         mode: 'index',
@@ -473,14 +806,177 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- EVENT LISTENERS ---
+    // --- ADMINISTRATIVE MODAL EVENT CONTROLLERS ---
 
-    // Re-trigger Calculations
+    // Admin Toggle (Access Form vs Log out)
+    btnAdminAccess.addEventListener('click', () => {
+        if (isAdmin) {
+            // Log out flow
+            if (confirm('Are you sure you want to log out of the administrator dashboard?')) {
+                localStorage.removeItem('adminToken');
+                updateUIState(false);
+            }
+        } else {
+            // Log in overlay display
+            modalLogin.classList.remove('hidden');
+            loginUsernameInput.focus();
+        }
+    });
+
+    // Close Login Modal
+    if (btnLoginClose) {
+        btnLoginClose.addEventListener('click', () => {
+            modalLogin.classList.add('hidden');
+            formLogin.reset();
+        });
+    }
+
+    // Submit Login credentials
+    formLogin.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = loginUsernameInput.value.trim();
+        const password = loginPasswordInput.value;
+
+        try {
+            const response = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await response.json();
+
+            if (data.success && data.token) {
+                // Store local token
+                localStorage.setItem('adminToken', data.token);
+                modalLogin.classList.add('hidden');
+                formLogin.reset();
+                updateUIState(true);
+
+                // Check for default security warning credentials
+                if (username === 'admin' && password === 'admin123') {
+                    setTimeout(() => {
+                        alert('⚠️ SECURITY WARNING: You are running on default administrative credentials. Please choose a strong password immediately to secure your Quiloo transaction ledger.');
+                        modalChangePassword.classList.remove('hidden');
+                        changeNewPasswordInput.focus();
+                    }, 500);
+                }
+            } else {
+                alert(`Login failed: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Login action error:', err);
+            alert('Failed to connect to backend.');
+        }
+    });
+
+    // Forgot Password Regenerator flow
+    linkForgotPassword.addEventListener('click', async (e) => {
+        e.preventDefault();
+        
+        if (!confirm('This will dynamically reset the administrator credentials and send randomly generated values to the registered email: rohit04bl@iimklive.com. Proceed?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/admin/forgot-password', { method: 'POST' });
+            const data = await response.json();
+
+            if (data.success) {
+                let alertMsg = `✅ Credentials reset successfully!\n\nTemporary credentials have been dispatched to ${data.recipientEmail}.`;
+                if (data.emailSent) {
+                    alertMsg += '\n\nThe message was successfully sent via SMTP.';
+                } else {
+                    alertMsg += `\n\n⚠️ Mail dispatch error: ${data.emailError || 'SMTP not configured'}.\nTemporary credentials logged to backend terminal successfully for local developer console recovery.`;
+                }
+                alert(alertMsg);
+                modalLogin.classList.add('hidden');
+                formLogin.reset();
+            } else {
+                alert(`Reset failed: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Password reset request error:', err);
+            alert('Failed to connect to server.');
+        }
+    });
+
+    // Manual change password modal toggle
+    btnChangePassword.addEventListener('click', () => {
+        if (!isAdmin) return;
+        modalChangePassword.classList.remove('hidden');
+        changeNewPasswordInput.focus();
+    });
+
+    // Close change password
+    if (btnChangePassClose) {
+        btnChangePassClose.addEventListener('click', () => {
+            modalChangePassword.classList.add('hidden');
+            formChangePassword.reset();
+        });
+    }
+
+    // Submit new password
+    formChangePassword.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const newPassword = changeNewPasswordInput.value.trim();
+
+        if (newPassword.length < 6) {
+            alert('Password must be at least 6 characters in length.');
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/admin/change-password', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ newPassword })
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                alert('Success! Your administrator credentials have been securely updated.');
+                modalChangePassword.classList.add('hidden');
+                formChangePassword.reset();
+            } else {
+                alert(`Update failed: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Change password action error:', err);
+            alert('Failed to connect to server.');
+        }
+    });
+
+    // Close modals on clicking overlay background
+    window.addEventListener('click', (e) => {
+        if (e.target === modalLogin) {
+            modalLogin.classList.add('hidden');
+            formLogin.reset();
+        }
+        if (e.target === modalChangePassword) {
+            modalChangePassword.classList.add('hidden');
+            formChangePassword.reset();
+        }
+    });
+
+    // --- EVENT LISTENERS FOR CONTROLS & CALCULATOR ---
+
+    // Config settings persistence save triggers
+    btnSaveSettings.addEventListener('click', saveAdminConfig);
+
+    // Re-trigger ledger updates
     btnRecalculate.addEventListener('click', fetchAndCalculateLedger);
 
     // Form Submission: Create new transaction
     txForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+
+        if (!isAdmin || !adminToken) {
+            alert('Operation rejected. Only administrators are allowed to write ledger records.');
+            return;
+        }
 
         const type = txTypeSelect.value;
         const amount = parseFloat(txAmountInput.value);
@@ -496,7 +992,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch('/api/transactions', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${adminToken}`
                 },
                 body: JSON.stringify({ type, amount, date, notes })
             });
@@ -504,28 +1001,78 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await response.json();
 
             if (data.success) {
-                // Reset form inputs (preserve date for easy batch logging)
+                // Reset transaction values
                 txAmountInput.value = '';
                 txNotesInput.value = '';
 
-                // Reload transactions and re-calculate ledger
+                // Reload data views
                 await loadTransactions();
                 await fetchAndCalculateLedger();
 
-                // Small micro-interaction: focus back on amount for easy logging
+                // Focus back on amount
                 txAmountInput.focus();
             } else {
                 alert(`Error saving transaction: ${data.error}`);
             }
         } catch (err) {
             console.error('Failed to post transaction details:', err);
-            alert('Failed to connect to Express backend server.');
+            alert('Failed to connect to server.');
+        }
+    });
+
+    // File Drag/Drop or Selection listener
+    docFileInput.addEventListener('change', async (e) => {
+        if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+            if (file.size > 10 * 1024 * 1024) {
+                alert('File size exceeds the 10MB limit.');
+                return;
+            }
+            await uploadDocument(file);
+            docFileInput.value = ''; // Reset input selection
+        }
+    });
+
+    // Drag-over styling
+    docAdminUploader.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        docAdminUploader.style.borderColor = 'var(--accent-info)';
+        docAdminUploader.style.background = 'rgba(99, 102, 241, 0.05)';
+    });
+
+    docAdminUploader.addEventListener('dragleave', () => {
+        docAdminUploader.style.borderColor = 'var(--border-color)';
+        docAdminUploader.style.background = 'rgba(0,0,0,0.15)';
+    });
+
+    docAdminUploader.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        docAdminUploader.style.borderColor = 'var(--border-color)';
+        docAdminUploader.style.background = 'rgba(0,0,0,0.15)';
+        
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+            const file = e.dataTransfer.files[0];
+            const ext = file.name.split('.').pop().toLowerCase();
+            const allowed = ['pdf', 'png', 'jpg', 'jpeg'];
+            if (!allowed.includes(ext)) {
+                alert('Unsupported file format. Please upload PDF, PNG, JPG, or JPEG.');
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                alert('File size exceeds the 10MB limit.');
+                return;
+            }
+            await uploadDocument(file);
         }
     });
 
     // --- INITIAL BOOTSTRAP ---
     initializeDates();
     checkDbStatus();
-    loadTransactions();
-    fetchAndCalculateLedger();
+    
+    // Core bootstrap chain: Configuration load -> UI update -> initial calculator call
+    loadAdminConfig().then(() => {
+        updateUIState(isAdmin);
+        fetchAndCalculateLedger();
+    });
 });

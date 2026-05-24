@@ -36,7 +36,7 @@ const formatDate = (date) => {
  * @param {Date} currentDate - The end date for calculation (default is today).
  * @returns {Array} - Daily chronological ledger.
  */
-function calculateLedger(transactions, interestRate = 0.14, currentDate = new Date()) {
+function calculateLedger(transactions, interestRate = 0.14, currentDate = new Date(), agreementStartDate = null) {
     if (!transactions || transactions.length === 0) {
         return [];
     }
@@ -58,8 +58,14 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
         transactionsByDate[dateStr].push(tx);
     });
 
-    // Start iterating from the first transaction's date
-    const startDate = new Date(sortedTransactions[0].date);
+    // Start iterating from the first transaction's date (or agreement start date if provided)
+    let startDate = new Date(sortedTransactions[0].date);
+    if (agreementStartDate) {
+        const parsedStart = new Date(agreementStartDate);
+        if (!isNaN(parsedStart.getTime())) {
+            startDate = parsedStart;
+        }
+    }
     
     // Reset time parts to midnight to ensure perfect daily iteration and avoid timezone issues
     startDate.setHours(0, 0, 0, 0);
