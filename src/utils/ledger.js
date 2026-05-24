@@ -75,11 +75,14 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
         // Apply any transactions for the current day
         if (transactionsByDate[dateStr]) {
             transactionsByDate[dateStr].forEach(tx => {
-                // Ensure correct processing of amount. 
-                // Assumes input amount is positive for disbursements, negative for repayments.
-                // If type is strict, one could also do:
-                // tx.type === 'disbursement' ? Math.abs(tx.amount) : -Math.abs(tx.amount);
-                currentPrincipal += Number(tx.amount);
+                const amountVal = Number(tx.amount);
+                if (tx.type === 'disbursement') {
+                    currentPrincipal += amountVal;
+                } else if (tx.type === 'repayment') {
+                    currentPrincipal -= amountVal;
+                } else if (tx.type === 'interest_payment') {
+                    cumulativeInterest -= amountVal;
+                }
             });
         }
 

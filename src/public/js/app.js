@@ -3,7 +3,7 @@
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => {
-    
+
     // --- STATE VARIABLES ---
     let ledgerChart = null;
     const currencyFormatter = new Intl.NumberFormat('en-US', {
@@ -16,10 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- DOM ELEMENT CACHING ---
     const dbBadge = document.getElementById('db-status-badge');
     const dbAlertBanner = document.getElementById('db-alert-banner');
-    
+
     // Controls
     const interestInput = document.getElementById('interest-rate-input');
     const targetDateInput = document.getElementById('calculation-date-input');
+    const agreementDateInput = document.getElementById('agreement-date-input');
     const btnRecalculate = document.getElementById('btn-recalculate');
 
     // KPI Cards
@@ -35,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const txAmountInput = document.getElementById('tx-amount');
     const txDateInput = document.getElementById('tx-date');
     const txNotesInput = document.getElementById('tx-notes');
-    
+
     const txList = document.getElementById('tx-list');
     const txCountBadge = document.getElementById('tx-count-badge');
     const txLoadingIndicator = document.getElementById('tx-loading-indicator');
@@ -46,8 +47,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const ledgerRowsBadge = document.getElementById('ledger-rows-badge');
     const ledgerEmptyState = document.getElementById('ledger-empty-state');
 
+    // Installment & EMI Card caching
+    const installmentCard = document.getElementById('installment-estimator-card');
+    const instRemainingDays = document.getElementById('installment-remaining-days');
+    const instDailyAmount = document.getElementById('inst-daily-amount');
+    const instMonthlyEmi = document.getElementById('inst-monthly-emi');
+    const instFutureInterest = document.getElementById('inst-future-interest');
+    const instTotalGoal = document.getElementById('inst-total-goal');
+
     // --- UTILITIES ---
-    
+
     // Format JavaScript Date into standard YYYY-MM-DD local string
     function formatDateLocal(date) {
         const year = date.getFullYear();
@@ -76,10 +85,10 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/status');
             const data = await response.json();
-            
+
             // Remove check states
             dbBadge.className = 'db-status-badge';
-            
+
             if (data.success) {
                 const status = data.status;
                 if (status.dbType === 'supabase') {
@@ -87,11 +96,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         dbBadge.classList.add('demo');
                         dbBadge.querySelector('.status-label').innerText = 'Supabase: Table Missing';
                         dbAlertBanner.classList.remove('hidden');
-                        
+
                         // Update Alert Banner details for Supabase specifically
                         dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Table Missing';
                         dbAlertBanner.querySelector('p').innerHTML = 'Connected to your Supabase Cloud project successfully, but the <strong>transactions</strong> table was not found in your schema cache. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!';
-                        
+
                         const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
                         instructions.innerHTML = `
                             <p class="instructions-title">To initialize the table in Supabase Cloud:</p>
@@ -136,26 +145,28 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/transactions');
             const data = await response.json();
-            
+
             txLoadingIndicator.classList.add('hidden');
 
             if (data.success && data.transactions.length > 0) {
                 txCountBadge.innerText = data.transactions.length;
                 txEmptyState.classList.add('hidden');
-                
+
                 // Populate transaction nodes
                 data.transactions.forEach(tx => {
                     const formattedDate = formatDateLocal(new Date(tx.date));
                     const isDisbursement = tx.type === 'disbursement';
-                    
+                    const sign = isDisbursement ? '+' : '-';
+                    const badgeText = tx.type.replace('_', ' ');
+
                     const li = document.createElement('li');
                     li.className = 'tx-item';
                     li.setAttribute('data-id', tx.id);
-                    
+
                     li.innerHTML = `
                         <div class="tx-details">
                             <div class="tx-info-row">
-                                <span class="tx-badge ${tx.type}">${tx.type}</span>
+                                <span class="tx-badge ${tx.type}">${badgeText}</span>
                                 <span class="tx-date">${formattedDate}</span>
                             </div>
                             <span class="tx-notes" title="${tx.notes || 'No description'}">
@@ -164,7 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="tx-amount-delete">
                             <span class="tx-amount ${tx.type}">
-                                ${isDisbursement ? '+' : '-'}${formatMoney(tx.amount)}
+                                ${sign}${formatMoney(tx.amount)}
                             </span>
                             <button class="btn-delete-tx" data-id="${tx.id}" title="Delete Transaction">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -173,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             </button>
                         </div>
                     `;
-                    
+
                     // Attach delete list trigger
                     li.querySelector('.btn-delete-tx').addEventListener('click', async (e) => {
                         const id = e.currentTarget.getAttribute('data-id');
@@ -205,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'DELETE'
             });
             const data = await response.json();
-            
+
             if (data.success) {
                 // Refresh both the listing and ledger calculations
                 await loadTransactions();
@@ -237,7 +248,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // Build query endpoints
         const interestVal = parseFloat(interestInput.value) || 0;
         const targetDateVal = targetDateInput.value;
-        const url = `/api/ledger?interestRate=${interestVal}&currentDate=${targetDateVal}`;
+        const agreementDateVal = agreementDateInput.value || '';
+        const url = `/api/ledger?interestRate=${interestVal}&currentDate=${targetDateVal}&agreementEndDate=${agreementDateVal}`;
 
         try {
             const response = await fetch(url);
@@ -245,6 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data.success) {
                 updateKpis(data.summary);
+                updateInstallmentCard(data.summary.installmentEstimation);
                 populateLedgerTable(data.ledger);
                 renderChart(data.ledger);
             } else {
@@ -271,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
         kpiPrincipal.innerText = formatMoney(summary.currentPrincipal);
         kpiInterest.innerText = formatMoney(summary.cumulativeInterest);
         kpiLiability.innerText = formatMoney(summary.totalOutstandingLiability);
-        
+
         // Add subtle animation bump on reload
         const kpiValues = document.querySelectorAll('.kpi-value');
         kpiValues.forEach(el => {
@@ -281,10 +294,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Update Installment Estimator Card
+    function updateInstallmentCard(estimation) {
+        if (!estimation) {
+            installmentCard.classList.add('hidden');
+            return;
+        }
+
+        installmentCard.classList.remove('hidden');
+        instRemainingDays.innerText = `${estimation.remainingDays} day${estimation.remainingDays === 1 ? '' : 's'} remaining`;
+        instDailyAmount.innerText = formatMoney(estimation.dailyInstallment);
+        instMonthlyEmi.innerText = formatMoney(estimation.monthlyEmi);
+        instFutureInterest.innerText = formatMoney(estimation.estimatedFutureInterest);
+        instTotalGoal.innerText = formatMoney(estimation.totalRepaymentRequired);
+    }
+
     // Populate chronological daily ledger
     function populateLedgerTable(ledger) {
         ledgerTableBody.innerHTML = '';
-        
+
         if (!ledger || ledger.length === 0) {
             ledgerRowsBadge.innerText = '0 days';
             ledgerEmptyState.classList.remove('hidden');
@@ -310,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Render interactive Area Graph
     function renderChart(ledger) {
         const ctx = document.getElementById('ledger-chart').getContext('2d');
-        
+
         // Safety: Always destroy active chart instance first to prevent layout jumping/glitching
         if (ledgerChart) {
             ledgerChart.destroy();
@@ -396,7 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             weight: 'bold'
                         },
                         callbacks: {
-                            label: function(context) {
+                            label: function (context) {
                                 let label = context.dataset.label || '';
                                 if (label) {
                                     label += ': ';
@@ -435,7 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 size: 10,
                                 family: 'Inter'
                             },
-                            callback: function(value) {
+                            callback: function (value) {
                                 return '$' + value.toLocaleString();
                             }
                         }

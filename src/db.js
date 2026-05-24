@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 const { createClient } = require('@supabase/supabase-js');
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 let pool = null;
 let supabase = null;
@@ -163,6 +163,16 @@ async function ensureLocalSchemaExists() {
             } else {
                 throw new Error('schema.sql file missing');
             }
+        } else {
+            // Alter constraint if needed to support interest_payment
+            try {
+                await pool.query(`
+                    ALTER TABLE transactions DROP CONSTRAINT IF EXISTS transactions_type_check;
+                    ALTER TABLE transactions ADD CONSTRAINT transactions_type_check CHECK (type IN ('disbursement', 'repayment', 'interest_payment'));
+                `);
+            } catch (err) {
+                console.warn('⚠️  Could not update local transactions constraint:', err.message);
+            }
         }
     } catch (err) {
         console.error('❌ Failed to run local database schema:', err.message);
@@ -227,8 +237,8 @@ async function addTransaction({ date, amount, type, notes }) {
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
         throw new Error('Amount must be a positive number');
     }
-    if (!['disbursement', 'repayment'].includes(type)) {
-        throw new Error('Type must be either "disbursement" or "repayment"');
+    if (!['disbursement', 'repayment', 'interest_payment'].includes(type)) {
+        throw new Error('Type must be either "disbursement", "repayment", or "interest_payment"');
     }
     if (!date || isNaN(Date.parse(date))) {
         throw new Error('A valid date is required');

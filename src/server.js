@@ -4,7 +4,7 @@ const path = require('path');
 const db = require('./db');
 const { calculateLedger, formatDate } = require('./utils/ledger');
 
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -60,7 +60,7 @@ app.post('/api/transactions', async (req, res) => {
         }
 
         const newTx = await db.addTransaction({ date, amount, type, notes });
-        res.status(210).json({
+        res.status(201).json({
             success: true,
             transaction: newTx
         });
@@ -105,16 +105,23 @@ app.get('/api/ledger', async (req, res) => {
             }
         }
 
+        let agreementEndDate = null;
+        if (req.query.agreementEndDate) {
+            const parsedDate = new Date(req.query.agreementEndDate);
+            if (!isNaN(parsedDate.getTime())) {
+                agreementEndDate = parsedDate;
+            }
+        }
+
         // Fetch transactions from database
         const rawTransactions = await db.getTransactions();
 
         // Process transaction amounts for ledger input:
-        // disbursements are positive, repayments are negative.
         const processedTransactions = rawTransactions.map(tx => {
             const amountVal = parseFloat(tx.amount);
             return {
                 date: formatDate(new Date(tx.date)),
-                amount: tx.type === 'repayment' ? -Math.abs(amountVal) : Math.abs(amountVal),
+                amount: amountVal,
                 type: tx.type
             };
         });
@@ -125,6 +132,7 @@ app.get('/api/ledger', async (req, res) => {
         // Compute summaries for direct cards visualization
         let totalDisbursed = 0;
         let totalRepaid = 0;
+        let totalInterestPaid = 0;
         
         rawTransactions.forEach(tx => {
             const amountVal = Math.abs(parseFloat(tx.amount));
@@ -132,6 +140,8 @@ app.get('/api/ledger', async (req, res) => {
                 totalDisbursed += amountVal;
             } else if (tx.type === 'repayment') {
                 totalRepaid += amountVal;
+            } else if (tx.type === 'interest_payment') {
+                totalInterestPaid += amountVal;
             }
         });
 
@@ -141,17 +151,48 @@ app.get('/api/ledger', async (req, res) => {
         const cumulativeInterest = lastRow ? lastRow.cumulativeInterestAccrued : 0;
         const totalOutstandingLiability = lastRow ? lastRow.totalOutstandingLiability : 0;
 
+        let installmentEstimation = null;
+        if (agreementEndDate) {
+            const targetDateMidnight = new Date(currentDate);
+            targetDateMidnight.setHours(0, 0, 0, 0);
+            const agreementMidnight = new Date(agreementEndDate);
+            agreementMidnight.setHours(0, 0, 0, 0);
+
+            const remainingDays = Math.ceil((agreementMidnight.getTime() - targetDateMidnight.getTime()) / (1000 * 60 * 60 * 24));
+            
+            if (remainingDays > 0) {
+                const dailyRate = interestRate / 365.25;
+                const estimatedFutureInterest = (currentPrincipal * dailyRate * remainingDays) / 2;
+                const totalRepaymentRequired = totalOutstandingLiability + estimatedFutureInterest;
+                
+                const dailyInstallment = totalRepaymentRequired / remainingDays;
+                const monthlyEmi = dailyInstallment * (365.25 / 12);
+
+                installmentEstimation = {
+                    remainingDays,
+                    dailyInstallment: parseFloat(dailyInstallment.toFixed(2)),
+                    monthlyEmi: parseFloat(monthlyEmi.toFixed(2)),
+                    estimatedFutureInterest: parseFloat(estimatedFutureInterest.toFixed(2)),
+                    totalRepaymentRequired: parseFloat(totalRepaymentRequired.toFixed(2)),
+                    agreementEndDate: formatDate(agreementEndDate)
+                };
+            }
+        }
+
         res.json({
             success: true,
             summary: {
                 totalDisbursed: parseFloat(totalDisbursed.toFixed(2)),
-                totalRepaid: parseFloat(totalRepaid.toFixed(2)),
+                totalRepaid: parseFloat((totalRepaid + totalInterestPaid).toFixed(2)),
+                totalPrincipalRepaid: parseFloat(totalRepaid.toFixed(2)),
+                totalInterestPaid: parseFloat(totalInterestPaid.toFixed(2)),
                 currentPrincipal: parseFloat(currentPrincipal.toFixed(2)),
                 cumulativeInterest: parseFloat(cumulativeInterest.toFixed(2)),
                 totalOutstandingLiability: parseFloat(totalOutstandingLiability.toFixed(2)),
                 interestRateLabel: `${(interestRate * 100).toFixed(2)}%`,
                 interestRate: interestRate,
-                calculationDate: formatDate(currentDate)
+                calculationDate: formatDate(currentDate),
+                installmentEstimation
             },
             ledger: ledger
         });

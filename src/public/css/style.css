@@ -999,3 +999,14 @@ body {
         width: 100%;
     }
 }
+
+/* --- INTEREST PAYMENT CUSTOM CSS --- */
+.tx-badge.interest_payment {
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--accent-warning);
+    border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.tx-amount.interest_payment {
+    color: var(--accent-warning);
+}
