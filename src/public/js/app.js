@@ -1271,45 +1271,65 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- PWA INSTALL BANNER EVENT LISTENERS ---
-    window.addEventListener('beforeinstallprompt', (e) => {
-        // Prevent Chrome 67 and earlier from automatically showing the prompt
-        e.preventDefault();
-        // Stash the event so it can be triggered later.
-        deferredPrompt = e;
-        // Check if the user dismissed this session already
-        if (sessionStorage.getItem('pwa-banner-dismissed') !== 'true') {
-            // Show our custom glass install banner
-            pwaBanner.classList.remove('hidden');
+    const isMobileDevice = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isStandaloneApp = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+    function showPwaBanner() {
+        if (isStandaloneApp() || sessionStorage.getItem('pwa-banner-dismissed') === 'true') return;
+        pwaBanner.classList.remove('hidden');
+    }
+
+    function hidePwaBanner(persistDismiss = false) {
+        pwaBanner.classList.add('hidden');
+        if (persistDismiss) {
+            sessionStorage.setItem('pwa-banner-dismissed', 'true');
         }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        showPwaBanner();
     });
 
     if (btnPwaDismiss) {
         btnPwaDismiss.addEventListener('click', () => {
-            pwaBanner.classList.add('hidden');
-            sessionStorage.setItem('pwa-banner-dismissed', 'true');
+            hidePwaBanner(true);
         });
     }
 
     if (btnPwaInstall) {
         btnPwaInstall.addEventListener('click', async () => {
-            if (!deferredPrompt) return;
-            // Show the native browser install prompt
-            deferredPrompt.prompt();
-            // Wait for the user to respond to the prompt
-            const { outcome } = await deferredPrompt.userChoice;
-            console.log(`[PWA] User choice outcome: ${outcome}`);
-            // Clear deferred prompt variable
-            deferredPrompt = null;
-            pwaBanner.classList.add('hidden');
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                console.log(`[PWA] User choice outcome: ${outcome}`);
+                deferredPrompt = null;
+                if (outcome === 'accepted') {
+                    hidePwaBanner(true);
+                }
+                return;
+            }
+
+            if (isMobileDevice && !isStandaloneApp()) {
+                if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+                    alert('To install Quiloo on iOS, tap the Share button in Safari and choose "Add to Home Screen".');
+                } else {
+                    alert('Install prompt is not available yet. Refresh and try again from Chrome/Edge on Android.');
+                }
+            }
         });
     }
 
-    // Hide banner when app is installed successfully
     window.addEventListener('appinstalled', () => {
         console.log('🎉 [PWA] Quiloo was successfully installed on home screen!');
-        pwaBanner.classList.add('hidden');
+        hidePwaBanner(true);
         deferredPrompt = null;
     });
+
+    if (isMobileDevice && !isStandaloneApp()) {
+        showPwaBanner();
+    }
 
     // --- INITIAL BOOTSTRAP ---
     initializeDates();
