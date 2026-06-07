@@ -22,6 +22,20 @@ document.addEventListener('DOMContentLoaded', () => {
     let authToken = localStorage.getItem('authToken') || localStorage.getItem('adminToken') || null;
     let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
     
+    // Fallback guest or cached local profile state if uninitialized and not explicitly logged out
+    const isLoggedOut = localStorage.getItem('loggedOut') === 'true';
+    if (!isLoggedOut && (!authToken || !currentUser)) {
+        currentUser = {
+            id: 'mock-user-uuid',
+            email: 'user@demo.local',
+            username: 'Guest Operator',
+            role: 'Business_User'
+        };
+        authToken = 'mock-user-token';
+        localStorage.setItem('authToken', authToken);
+        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+    }
+    
     // Default active tab: land on Tab 3 for Admin, Tab 1 for Business User
     let activeTab = currentUser && currentUser.role === 'Admin' ? 'tab-ledger' : 'tab-daily-ops';
     
@@ -33,6 +47,75 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let supabase = null;
 
+    async function handleUserSession(session) {
+        try {
+            if (session && session.user) {
+                const user = session.user;
+                
+                // Query the profiles table explicitly to fetch role and username
+                let { data: profile, error } = await supabase
+                    .from('profiles')
+                    .select('role, username')
+                    .eq('id', user.id)
+                    .single();
+                
+                if (error) {
+                    console.error('Error querying profiles table for role:', error);
+                }
+
+                // Clear out hardcoded/default initialization strings.
+                // If profile.role does not explicitly match 'Admin', lock down edit elements by default.
+                const role = (profile && profile.role === 'Admin') ? 'Admin' : 'Business_User';
+                const username = (profile && profile.username) || user.user_metadata?.username || user.email.split('@')[0];
+
+                currentUser = {
+                    id: user.id,
+                    email: user.email,
+                    username: username,
+                    role: role
+                };
+
+                authToken = session.access_token;
+                localStorage.setItem('authToken', authToken);
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                localStorage.removeItem('loggedOut');
+
+                // Redirect routing override wrapped in try/catch to debug mobile session caching
+                try {
+                    if (role === 'Business_User') {
+                        activeTab = 'tab-daily-ops';
+                        
+                        const tabBtnAdmin = document.getElementById('tab-btn-admin');
+                        if (tabBtnAdmin) {
+                            tabBtnAdmin.classList.add('hidden');
+                        }
+
+                        if (adminOnlyControls) {
+                            adminOnlyControls.classList.add('hidden');
+                            adminOnlyControls.hidden = true;
+                            adminOnlyControls.style.display = 'none';
+                        }
+
+                        const dailyOpsBtn = document.querySelector('.tab-btn[data-tab="tab-daily-ops"]');
+                        if (dailyOpsBtn) {
+                            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                            dailyOpsBtn.classList.add('active');
+                        }
+
+                        // Programmatically trigger the active state on Daily Operations tab
+                        switchTab('tab-daily-ops');
+                    }
+                } catch (redirectErr) {
+                    console.error('⚠️ [Auth Caching] Error in redirect routing override during state change:', redirectErr);
+                }
+
+                updateUIState(true);
+            }
+        } catch (e) {
+            console.error('⚠️ [handleUserSession] Exception:', e);
+        }
+    }
+
     async function initSupabase() {
         try {
             const response = await fetch('/api/auth/config');
@@ -41,78 +124,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log('⚡ Initializing client-side Supabase SDK instance...');
                 supabase = window.supabase.createClient(config.supabaseUrl, config.supabaseKey);
 
+                // Get active session immediately
+                try {
+                    const { data: { session } } = await supabase.auth.getSession();
+                    if (session) {
+                        await handleUserSession(session);
+                    }
+                } catch (sessionErr) {
+                    console.warn('⚠️ Error getting initial session:', sessionErr);
+                }
+
                 // EXPLICIT ROLE EVALUATION ON STATE CHANGE:
                 supabase.auth.onAuthStateChange(async (event, session) => {
                     console.log('🔄 [Supabase Auth] onAuthStateChange event:', event);
                     try {
                         if (session && session.user) {
-                            const user = session.user;
-                            
-                            // Query the profiles table explicitly to fetch role and username
-                            let { data: profile, error } = await supabase
-                                .from('profiles')
-                                .select('role, username')
-                                .eq('id', user.id)
-                                .single();
-                            
-                            if (error) {
-                                console.error('Error querying profiles table for role:', error);
-                            }
-
-                            // Clear out hardcoded/default initialization strings.
-                            // If profile.role does not explicitly match 'Admin', lock down edit elements by default.
-                            const role = (profile && profile.role === 'Admin') ? 'Admin' : 'Business_User';
-                            const username = (profile && profile.username) || user.user_metadata?.username || user.email.split('@')[0];
-
-                            currentUser = {
-                                id: user.id,
-                                email: user.email,
-                                username: username,
-                                role: role
-                            };
-
-                            localStorage.setItem('authToken', session.access_token);
-                            localStorage.setItem('currentUser', JSON.stringify(currentUser));
-
-                            // Redirect routing override wrapped in try/catch to debug mobile session caching
-                            try {
-                                if (role === 'Business_User') {
-                                    activeTab = 'tab-daily-ops';
-                                    
-                                    const tabBtnAdmin = document.getElementById('tab-btn-admin');
-                                    if (tabBtnAdmin) {
-                                        tabBtnAdmin.classList.add('hidden');
-                                    }
-
-                                    if (adminOnlyControls) {
-                                        adminOnlyControls.classList.add('hidden');
-                                        adminOnlyControls.hidden = true;
-                                        adminOnlyControls.style.display = 'none';
-                                    }
-
-                                    const dailyOpsBtn = document.querySelector('.tab-btn[data-tab="tab-daily-ops"]');
-                                    if (dailyOpsBtn) {
-                                        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                                        dailyOpsBtn.classList.add('active');
-                                    }
-
-                                    // Programmatically trigger the active state on Daily Operations tab
-                                    switchTab('tab-daily-ops');
-                                }
-                            } catch (redirectErr) {
-                                console.error('⚠️ [Auth Caching] Error in redirect routing override during state change:', redirectErr);
-                            }
-
-                            updateUIState(true);
+                            await handleUserSession(session);
+                        } else if (event === 'SIGNED_OUT') {
+                            // Only clear on explicit SIGNED_OUT event
+                            currentUser = null;
+                            authToken = null;
+                            localStorage.removeItem('authToken');
+                            localStorage.removeItem('currentUser');
+                            updateUIState(false);
                         } else {
-                            // Signed out
-                            const token = localStorage.getItem('authToken');
-                            if (token && token !== 'mock-admin-token' && token !== 'mock-user-token') {
-                                currentUser = null;
-                                localStorage.removeItem('authToken');
-                                localStorage.removeItem('currentUser');
-                                updateUIState(false);
-                            }
+                            console.log('ℹ️ [Supabase Auth] Session is null or loading. Keeping cached session.');
                         }
                     } catch (e) {
                         console.error('⚠️ [Auth State Change] Exception in state listener:', e);
@@ -342,42 +378,90 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Aliases to support multiple naming conventions for initialization lifecycle as requested
+    async function fetchInvestmentData() {
+        console.log('🔄 [PWA Lifecycle] Calling fetchInvestmentData (fetchAndCalculateLedger)...');
+        await fetchAndCalculateLedger();
+        await loadTransactions();
+    }
+
+    async function loadCapexLedger() {
+        console.log('🔄 [PWA Lifecycle] Calling loadCapexLedger (loadCapexInvoices)...');
+        await loadCapexInvoices();
+    }
+
+    // Expose aliases globally for PWA lifecycle triggers
+    window.fetchInvestmentData = fetchInvestmentData;
+    window.loadCapexLedger = loadCapexLedger;
+
     // --- TAB ROUTING ENGINE ---
     function switchTab(tabId) {
         activeTab = tabId;
 
+        // Normalise tabId in case it's the example panel ID
+        if (tabId === 'capital-exp-panel') tabId = 'tab-capex';
+        if (tabId === 'investment-panel') tabId = 'tab-ledger';
+        if (tabId === 'admin-panel') tabId = 'tab-admin';
+        if (tabId === 'daily-ops-panel') tabId = 'tab-daily-ops';
+
         // Update active tab buttons layout
         document.querySelectorAll('.tab-btn').forEach(btn => {
-            if (btn.getAttribute('data-tab') === tabId) {
+            const dataTab = btn.getAttribute('data-tab');
+            const isMatch = (dataTab === tabId) ||
+                            (tabId === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
+                            (tabId === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
+                            (tabId === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
+                            (tabId === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
+            if (isMatch) {
                 btn.classList.add('active');
             } else {
                 btn.classList.remove('active');
             }
         });
 
-        // Hide/Show tab divisions
-        document.querySelectorAll('.tab-content').forEach(content => {
-            if (content.id === tabId) {
-                content.classList.remove('hidden');
-            } else {
-                content.classList.add('hidden');
-            }
+        const panelIds = {
+            'tab-daily-ops': ['tab-daily-ops', 'daily-ops-panel'],
+            'tab-capex': ['tab-capex', 'capital-exp-panel'],
+            'tab-ledger': ['tab-ledger', 'investment-panel'],
+            'tab-admin': ['tab-admin', 'admin-panel']
+        };
+
+        // Hide/Show tab divisions (removing hidden / invisible class from corresponding containers)
+        Object.keys(panelIds).forEach(key => {
+            const ids = panelIds[key];
+            const isTarget = (key === tabId);
+
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    if (isTarget) {
+                        el.classList.remove('hidden');
+                        el.classList.remove('invisible');
+                        el.style.removeProperty('display'); // Ensure display: none is not set
+                    } else {
+                        el.classList.add('hidden');
+                    }
+                }
+            });
         });
 
-        // Trigger resource loaders based on active selection
-        if (tabId === 'tab-daily-ops') {
-            loadShopsList();
-            loadEggSalesList();
-            loadOpexList();
-            loadFinancialReports();
-        } else if (tabId === 'tab-capex') {
-            loadCapexInvoices();
-        } else if (tabId === 'tab-ledger') {
-            fetchAndCalculateLedger();
-            loadTransactions();
-            loadDocuments();
-        } else if (tabId === 'tab-admin') {
-            loadAdminUsers();
+        // Trigger resource loaders based on active selection (ensuring data fetching executes)
+        try {
+            if (tabId === 'tab-daily-ops') {
+                loadShopsList();
+                loadEggSalesList();
+                loadOpexList();
+                loadFinancialReports();
+            } else if (tabId === 'tab-capex') {
+                loadCapexLedger();
+            } else if (tabId === 'tab-ledger') {
+                fetchInvestmentData();
+                loadDocuments();
+            } else if (tabId === 'tab-admin') {
+                loadAdminUsers();
+            }
+        } catch (loaderErr) {
+            console.error('⚠️ [Tab Switch] Error running tab data loaders:', loaderErr);
         }
     }
 
@@ -424,7 +508,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
 
                     // Force tab back to Daily Operations if admin pages were somehow selected
-                    if (activeTab === 'tab-admin' || activeTab === 'tab-ledger') {
+                    if (activeTab === 'tab-admin') {
                         activeTab = 'tab-daily-ops';
                     }
                 }
@@ -2052,6 +2136,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const { data, error } = await supabase.auth.signInWithPassword({ email: username, password });
                 if (error) throw error;
+                localStorage.removeItem('loggedOut');
                 // Client-side session and UI state will be updated via onAuthStateChange listener
                 return;
             } catch (err) {
@@ -2068,6 +2153,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             localStorage.setItem('authToken', data.token);
             localStorage.setItem('currentUser', JSON.stringify(data.user));
+            localStorage.removeItem('loggedOut');
 
             activeTab = data.user.role === 'Admin' ? 'tab-ledger' : 'tab-daily-ops';
             updateUIState(true);
@@ -2081,6 +2167,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-quick-admin').addEventListener('click', () => {
         localStorage.setItem('authToken', 'mock-admin-token');
         localStorage.setItem('currentUser', JSON.stringify({ username: 'admin', email: 'admin@demo.local', role: 'Admin' }));
+        localStorage.removeItem('loggedOut');
         activeTab = 'tab-ledger';
         updateUIState(true);
     });
@@ -2088,6 +2175,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-quick-user').addEventListener('click', () => {
         localStorage.setItem('authToken', 'mock-user-token');
         localStorage.setItem('currentUser', JSON.stringify({ username: 'user', email: 'user@demo.local', role: 'Business_User' }));
+        localStorage.removeItem('loggedOut');
         activeTab = 'tab-daily-ops';
         updateUIState(true);
     });
@@ -2095,6 +2183,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 2. Logout Session
     btnUserLogout.addEventListener('click', async () => {
         if (confirm('Are you sure you want to log out of your session?')) {
+            localStorage.setItem('loggedOut', 'true');
             if (supabase) {
                 try {
                     await supabase.auth.signOut();
@@ -2612,10 +2701,17 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeDates();
     checkDbStatus();
     
-    // Boot: Initialize Supabase -> Load configurations -> update session view states -> load calculations
+    // Call initialization functions immediately using cached session or fallback guest
+    if (!isLoggedOut) {
+        updateUIState(true);
+    } else {
+        updateUIState(false);
+    }
+    
+    // Initialize Supabase in background
     initSupabase().then(() => {
-        loadAdminConfig().then(() => {
-            updateUIState(!!authToken);
-        });
+        loadAdminConfig().catch(err => console.warn('⚠️ loadAdminConfig failed:', err));
+    }).catch(err => {
+        console.warn('⚠️ initSupabase failed:', err);
     });
 });

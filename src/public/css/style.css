@@ -2485,6 +2485,24 @@ input[type="checkbox"] {
     accent-color: var(--accent-primary);
 }
 
+/* Ensure all main data tables use standard block layout rules on screens smaller than 768px to prevent clipping */
+@media (max-width: 768px) {
+    .ledger-table,
+    .reports-table,
+    .users-table {
+        display: block !important;
+        width: 100% !important;
+    }
+    .table-container,
+    .ledger-table-desktop-wrapper,
+    .users-table-wrapper {
+        display: block !important;
+        width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+}
+
 
 
 
