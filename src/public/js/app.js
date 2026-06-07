@@ -21,10 +21,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let capexEventSource = null;
     let authToken = localStorage.getItem('authToken') || localStorage.getItem('adminToken') || null;
     let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
-    
-    // Fallback guest or cached local profile state if uninitialized and not explicitly logged out
     const isLoggedOut = localStorage.getItem('loggedOut') === 'true';
-    if (!isLoggedOut && (!authToken || !currentUser)) {
+    
+    // Default to a temporary cached profile object if user profiles are not yet loaded from Supabase
+    if (!authToken || !currentUser) {
         currentUser = {
             id: 'mock-user-uuid',
             email: 'user@demo.local',
@@ -32,8 +32,10 @@ document.addEventListener('DOMContentLoaded', () => {
             role: 'Business_User'
         };
         authToken = 'mock-user-token';
-        localStorage.setItem('authToken', authToken);
-        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        if (!isLoggedOut) {
+            localStorage.setItem('authToken', authToken);
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        }
     }
     
     // Default active tab: land on Tab 3 for Admin, Tab 1 for Business User
@@ -398,20 +400,21 @@ document.addEventListener('DOMContentLoaded', () => {
     function switchTab(tabId) {
         activeTab = tabId;
 
-        // Normalise tabId in case it's the example panel ID
-        if (tabId === 'capital-exp-panel') tabId = 'tab-capex';
-        if (tabId === 'investment-panel') tabId = 'tab-ledger';
-        if (tabId === 'admin-panel') tabId = 'tab-admin';
-        if (tabId === 'daily-ops-panel') tabId = 'tab-daily-ops';
+        // Normalise tabId
+        let normalizedId = tabId;
+        if (normalizedId === 'daily-ops-panel') normalizedId = 'tab-daily-ops';
+        if (normalizedId === 'capital-exp-panel') normalizedId = 'tab-capex';
+        if (normalizedId === 'investment-panel') normalizedId = 'tab-ledger';
+        if (normalizedId === 'admin-panel') normalizedId = 'tab-admin';
 
         // Update active tab buttons layout
         document.querySelectorAll('.tab-btn').forEach(btn => {
             const dataTab = btn.getAttribute('data-tab');
-            const isMatch = (dataTab === tabId) ||
-                            (tabId === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
-                            (tabId === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
-                            (tabId === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
-                            (tabId === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
+            const isMatch = (dataTab === normalizedId) ||
+                            (normalizedId === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
+                            (normalizedId === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
+                            (normalizedId === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
+                            (normalizedId === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
             if (isMatch) {
                 btn.classList.add('active');
             } else {
@@ -419,25 +422,27 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        const panelIds = {
-            'tab-daily-ops': ['tab-daily-ops', 'daily-ops-panel'],
-            'tab-capex': ['tab-capex', 'capital-exp-panel'],
-            'tab-ledger': ['tab-ledger', 'investment-panel'],
-            'tab-admin': ['tab-admin', 'admin-panel']
-        };
+        // Explicit 4-container mapping array to handle name variations and prevent simultaneous hiding
+        const panels = [
+            { ids: ['tab-daily-ops', 'daily-ops-panel'], name: 'tab-daily-ops' },
+            { ids: ['tab-capex', 'capital-exp-panel'], name: 'tab-capex' },
+            { ids: ['tab-ledger', 'investment-panel'], name: 'tab-ledger' },
+            { ids: ['tab-admin', 'admin-panel'], name: 'tab-admin' }
+        ];
 
-        // Hide/Show tab divisions (removing hidden / invisible class from corresponding containers)
-        Object.keys(panelIds).forEach(key => {
-            const ids = panelIds[key];
-            const isTarget = (key === tabId);
-
-            ids.forEach(id => {
+        // Ensure the routing engine loops through all 4 containers, applies .hidden to three inactive, and removes .hidden and inline display none from active.
+        panels.forEach(panel => {
+            const isActive = (panel.name === normalizedId);
+            panel.ids.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) {
-                    if (isTarget) {
+                    if (isActive) {
                         el.classList.remove('hidden');
                         el.classList.remove('invisible');
-                        el.style.removeProperty('display'); // Ensure display: none is not set
+                        el.style.removeProperty('display');
+                        if (el.style.display === 'none') {
+                            el.style.display = '';
+                        }
                     } else {
                         el.classList.add('hidden');
                     }
@@ -447,17 +452,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Trigger resource loaders based on active selection (ensuring data fetching executes)
         try {
-            if (tabId === 'tab-daily-ops') {
+            if (normalizedId === 'tab-daily-ops') {
                 loadShopsList();
                 loadEggSalesList();
                 loadOpexList();
                 loadFinancialReports();
-            } else if (tabId === 'tab-capex') {
+            } else if (normalizedId === 'tab-capex') {
                 loadCapexLedger();
-            } else if (tabId === 'tab-ledger') {
+            } else if (normalizedId === 'tab-ledger') {
                 fetchInvestmentData();
                 loadDocuments();
-            } else if (tabId === 'tab-admin') {
+            } else if (normalizedId === 'tab-admin') {
                 loadAdminUsers();
             }
         } catch (loaderErr) {
@@ -508,7 +513,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
 
                     // Force tab back to Daily Operations if admin pages were somehow selected
-                    if (activeTab === 'tab-admin') {
+                    if (activeTab === 'tab-admin' || activeTab === 'admin-panel') {
                         activeTab = 'tab-daily-ops';
                     }
                 }
@@ -2706,6 +2711,16 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUIState(true);
     } else {
         updateUIState(false);
+    }
+    
+    // Call core rendering loaders immediately to prevent blank screens on boot
+    try {
+        console.log('⚡ Running immediate core rendering loaders...');
+        loadTransactions().catch(err => console.warn('⚠️ loadTransactions failed:', err));
+        loadCapexInvoices().catch(err => console.warn('⚠️ loadCapexInvoices failed:', err));
+        fetchAndCalculateLedger().catch(err => console.warn('⚠️ fetchAndCalculateLedger failed:', err));
+    } catch (bootLoaderErr) {
+        console.warn('⚠️ Immediate boot loaders failed:', bootLoaderErr);
     }
     
     // Initialize Supabase in background
