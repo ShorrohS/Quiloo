@@ -2156,22 +2156,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Quick Demo buttons listeners
-    document.getElementById('btn-quick-admin').addEventListener('click', () => {
-        localStorage.setItem('authToken', 'mock-admin-token');
-        localStorage.setItem('currentUser', JSON.stringify({ username: 'admin', email: 'admin@demo.local', role: 'Admin' }));
-        localStorage.removeItem('loggedOut');
-        activeTab = 'tab-ledger';
-        updateUIState(true);
-    });
+    // Hardened Demo Login Helper Fields
+    const quickAdminBtn = document.getElementById('btn-quick-admin');
+    const quickUserBtn = document.getElementById('btn-quick-user');
+    const loginEmailField = document.getElementById('login-email');
+    const loginPassField = document.getElementById('login-pass');
+    const loginFormElement = document.getElementById('login-form');
 
-    document.getElementById('btn-quick-user').addEventListener('click', () => {
-        localStorage.setItem('authToken', 'mock-user-token');
-        localStorage.setItem('currentUser', JSON.stringify({ username: 'user', email: 'user@demo.local', role: 'Business_User' }));
-        localStorage.removeItem('loggedOut');
-        activeTab = 'tab-daily-ops';
-        updateUIState(true);
-    });
+    if (quickAdminBtn) {
+        quickAdminBtn.addEventListener('click', () => {
+            loginEmailField.value = "admin@quiloo.internal"; // Replace with your registered admin email
+            loginPassField.value = "SecureAdminPass123";      // Replace with your registered admin password
+            loginFormElement.dispatchEvent(new Event('submit'));
+        });
+    }
+
+    if (quickUserBtn) {
+        quickUserBtn.addEventListener('click', () => {
+            loginEmailField.value = "user@quiloo.internal";   // Replace with your registered user email
+            loginPassField.value = "SecureUserPass123";        // Replace with your registered user password
+            loginFormElement.dispatchEvent(new Event('submit'));
+        });
+    }
 
     // 2. Logout Session
     btnUserLogout.addEventListener('click', async () => {
