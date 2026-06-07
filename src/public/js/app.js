@@ -424,31 +424,34 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // 2. Loop through and hide everything, then reveal the selected active one
-        Object.keys(tabMapping).forEach(key => {
-            const potentialIds = tabMapping[key];
-            potentialIds.forEach(id => {
-                const el = document.getElementById(id);
-                if (el && el.tagName !== 'BUTTON') { // Ensure we don't accidentally hide navigation buttons
-                    el.classList.add('hidden');
-                    el.style.display = 'none'; 
-                }
-            });
-        });
+        // 2. Loop through the four content containers corresponding to the verified IDs:
+        //    Daily Operations (tab-daily-ops), Capital Exp. (tab-capex), Investment (tab-ledger), Admin Panel (tab-admin)
+        const verifiedIds = {
+            'tab-daily-ops': 'tab-daily-ops',
+            'tab-capex': 'tab-capex',
+            'tab-ledger': 'tab-ledger',
+            'tab-admin': 'tab-admin'
+        };
 
-        // 3. Unhide the specific active content container
-        const activeIds = tabMapping[targetedKey];
-        activeIds.forEach(id => {
-            const el = document.getElementById(id);
-            if (el && el.tagName !== 'BUTTON') {
-                el.classList.remove('hidden');
-                el.style.display = ''; // Restore native layout (block/grid)
+        Object.keys(verifiedIds).forEach(key => {
+            const id = verifiedIds[key];
+            const panel = document.getElementById(id);
+            if (panel) {
+                if (key === targetedKey) {
+                    // For revealing the active panel:
+                    panel.classList.remove('hidden');
+                    panel.style.display = ''; // Clear inline block so standard layout takes over
+                } else {
+                    // For hiding panels:
+                    panel.classList.add('hidden');
+                    panel.style.setProperty('display', 'none', 'important');
+                }
             }
         });
         
         console.log("Switched active tab view context to:", targetedKey);
 
-        // 4. Force data loaders directly so rows refresh instantly
+        // 3. Force data loaders directly so rows refresh instantly
         try {
             if (targetedKey === 'tab-daily-ops') {
                 loadShopsList();
