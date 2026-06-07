@@ -400,38 +400,43 @@ document.addEventListener('DOMContentLoaded', () => {
     function switchTab(clickedTabId) {
         const panelMapping = {
             'tab-daily-ops': 'daily-ops-panel',
-            'tab-capex': 'capex-panel',
-            'tab-ledger': 'ledger-panel',
-            'tab-admin': 'admin-panel'
+            'tab-capex':     'capex-panel',
+            'tab-ledger':    'ledger-panel',
+            'tab-admin':     'admin-panel'
         };
 
-        // Clean substring match normalization to ensure keys map perfectly 
-        let targetedKey = Object.keys(panelMapping).find(key => 
-            key === clickedTabId || 
-            panelMapping[key] === clickedTabId || 
-            clickedTabId.includes(key.replace('tab-', ''))
+        // Normalize: accept tab key ('tab-capex') OR panel ID ('capex-panel')
+        const targetedKey = Object.keys(panelMapping).find(key =>
+            key === clickedTabId || panelMapping[key] === clickedTabId
         ) || 'tab-daily-ops';
 
-        Object.keys(panelMapping).forEach(btnId => {
-            const panelId = panelMapping[btnId];
-            const panelEl = document.getElementById(panelId);
-            const btnEl = document.getElementById(btnId) || document.querySelector(`[data-tab="${btnId}"]`);
+        // Update global tracker so future switchTab(activeTab) stays on current tab
+        activeTab = targetedKey;
+
+        // Toggle panel visibility and button active states
+        Object.keys(panelMapping).forEach(tabKey => {
+            const panelEl = document.getElementById(panelMapping[tabKey]);
+            const btnEl   = document.querySelector(`[data-tab="${tabKey}"]`);
 
             if (panelEl) {
-                if (btnId === targetedKey) {
-                    panelEl.style.setProperty('display', 'block', 'important'); // Force block/override layout
+                if (tabKey === targetedKey) {
                     panelEl.classList.remove('hidden');
-                    if (btnEl) btnEl.classList.add('active', 'active-tab-style');
                 } else {
-                    panelEl.style.setProperty('display', 'none', 'important');
-                    if (btnEl) btnEl.classList.remove('active', 'active-tab-style');
+                    panelEl.classList.add('hidden');
+                }
+            }
+            if (btnEl) {
+                if (tabKey === targetedKey) {
+                    btnEl.classList.add('active');
+                } else {
+                    btnEl.classList.remove('active');
                 }
             }
         });
 
-        console.log("Switched active tab view context to:", targetedKey);
+        console.log('[Tab] Switched to:', targetedKey);
 
-        // Explicitly run your data loaders based on the active selection
+        // Fire data loaders for the active tab
         try {
             if (targetedKey === 'tab-daily-ops') {
                 if (typeof loadShopsList === 'function') loadShopsList();
@@ -448,9 +453,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (typeof loadAdminUsers === 'function') loadAdminUsers();
             }
         } catch (loaderErr) {
-            console.error('⚠️ [Tab Switch] Error running tab data loaders:', loaderErr);
+            console.error('[Tab] Data loader error:', loaderErr);
         }
     }
+
 
     // --- SESSION STATE MANAGER ---
     function updateUIState(loggedIn) {

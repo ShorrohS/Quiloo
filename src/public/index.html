@@ -25,7 +25,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <!-- Custom Style Sheet -->
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=2">
     
     <!-- Tailwind CSS CDN (Preflight disabled to protect page-wide styles) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -474,13 +474,16 @@
                             <button id="btn-refresh-reports" class="btn btn-primary animate-shine" style="height: 34px; padding: 0 1rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600;">
                                 Apply Filter
                             </button>
-                                            <!-- Side-by-side Tables Layout -->
+                        </div>
+                    </div>
+
+                    <!-- Side-by-side Tables Layout -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 w-full">
                         
                         <!-- Left Table: PnL Master View -->
                         <div class="glass-panel w-full overflow-x-auto min-w-0 block" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
                             <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-success); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
-                                <span>Profit & Loss (P&L) Master View</span>
+                                <span>Profit &amp; Loss (P&amp;L) Master View</span>
                                 <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-pnl-range">Date Range</span>
                             </h3>
                             <table class="reports-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
@@ -496,7 +499,7 @@
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-feed">₹0.00</td>
                                     </tr>
                                     <tr>
-                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Travel & Logistics</td>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Travel &amp; Logistics</td>
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-travel">₹0.00</td>
                                     </tr>
                                     <tr>
@@ -504,7 +507,7 @@
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-lease">₹0.00</td>
                                     </tr>
                                     <tr>
-                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">House Rent & Storage</td>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">House Rent &amp; Storage</td>
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-rent">₹0.00</td>
                                     </tr>
                                     <tr>
@@ -526,11 +529,11 @@
                                 </tbody>
                             </table>
                         </div>
- 
+
                         <!-- Right Table: Assets & Liabilities Master -->
                         <div class="glass-panel w-full overflow-x-auto min-w-0 block" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
                             <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
-                                <span>Assets & Liabilities (A&L) Master</span>
+                                <span>Assets &amp; Liabilities (A&amp;L) Master</span>
                                 <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-al-as-on">As on End Date</span>
                             </h3>
                             <table class="reports-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
@@ -549,7 +552,7 @@
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-eggs">₹0.00</td>
                                     </tr>
                                     <tr>
-                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Farm Setup & Equipment (Approved Capex)</td>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Farm Setup &amp; Equipment (Approved Capex)</td>
                                         <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-equipment">₹0.00</td>
                                     </tr>
                                     <tr style="border-bottom: 1px dashed var(--border-color);">
@@ -580,6 +583,7 @@
                     </div>
                 </div>
             </div>
+
 
             <!-- TAB 2: CAPITAL EXPENDITURE & INVOICES -->
             <div id="capex-panel" class="tab-content hidden">
@@ -1330,6 +1334,6 @@
     </div>
 
     <!-- App Logic -->
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=2"></script>
 </body>
 </html>
