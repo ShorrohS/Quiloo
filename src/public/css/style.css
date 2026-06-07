@@ -2550,5 +2550,66 @@ input[type="checkbox"] {
 
 
 
+/* Custom Light Theme Token Space Overrides */
+html.light body {
+    background-color: #f8fafc !important;
+    color: #0f172a !important;
+}
 
+html.light .glow-bg-primary { background: radial-gradient(circle, rgba(139,92,246,0.08) 0%, transparent 70%); }
+html.light .glow-bg-secondary { background: radial-gradient(circle, rgba(16,185,129,0.04) 0%, transparent 70%); }
 
+html.light .glass-panel,
+html.light .kpi-card,
+html.light .form-card,
+html.light .list-card {
+    background: rgba(255, 255, 255, 0.8) !important;
+    border: 1px solid rgba(15, 23, 42, 0.08) !important;
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.02) !important;
+}
+
+html.light label, 
+html.light .login-subtitle, 
+html.light .subtitle,
+html.light var(--color-text-muted) {
+    color: #475569 !important;
+}
+
+html.light input, 
+html.light select, 
+html.light textarea {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+html.light h1, html.light h2, html.light h3, html.light strong, html.light .kpi-value {
+    color: #1e293b !important;
+}
+
+html.light .ledger-table th {
+    background: rgba(15, 23, 42, 0.04) !important;
+    color: #334155 !important;
+}
+
+html.light .ledger-table tr {
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .ledger-table td {
+    color: #334155 !important;
+}
+
+html.light .app-tabs {
+    background: #e2e8f0 !important;
+}
+
+html.light .tab-btn {
+    color: #475569 !important;
+}
+
+html.light .tab-btn.active {
+    background: #ffffff !important;
+    color: #8b5cf6 !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1) !important;
+}

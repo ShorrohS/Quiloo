@@ -2724,3 +2724,57 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn('⚠️ initSupabase failed:', err);
     });
 });
+
+// Theme Persistence Management Engine
+document.addEventListener("DOMContentLoaded", () => {
+    const htmlRoot = document.documentElement;
+    const toggleDark = document.getElementById('theme-toggle-dark');
+    const toggleLight = document.getElementById('theme-toggle-light');
+
+    function setTheme(theme) {
+        if (theme === 'light') {
+            htmlRoot.classList.add('light');
+            sessionStorage.setItem('quiloo_theme', 'light');
+            if(toggleLight) toggleLight.style.color = '#8b5cf6';
+            if(toggleDark) toggleDark.style.color = '#64748b';
+            updateChartTheme(true);
+        } else {
+            htmlRoot.classList.remove('light');
+            sessionStorage.setItem('quiloo_theme', 'dark');
+            if(toggleDark) toggleDark.style.color = '#8b5cf6';
+            if(toggleLight) toggleLight.style.color = '#94a3b8';
+            updateChartTheme(false);
+        }
+    }
+
+    // Dynamic Color Inversion Function for Active Chart.js Instances
+    function updateChartTheme(isLight) {
+        if (typeof Chart !== 'undefined' && Chart.instances) {
+            Object.values(Chart.instances).forEach(chart => {
+                const textColor = isLight ? '#475569' : '#94a3b8';
+                const gridColor = isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.05)';
+                
+                chart.options.scales.x.ticks.color = textColor;
+                chart.options.scales.y.ticks.color = textColor;
+                chart.options.scales.x.grid.color = gridColor;
+                chart.options.scales.y.grid.color = gridColor;
+                chart.update();
+            });
+        }
+    }
+
+    if(toggleDark) toggleDark.addEventListener('click', () => setTheme('dark'));
+    if(toggleLight) toggleLight.addEventListener('click', () => setTheme('light'));
+
+    // Enforce Default Dark Mode configuration unless active state matches memory token
+    const activeSessionTheme = sessionStorage.getItem('quiloo_theme');
+    setTheme(activeSessionTheme === 'light' ? 'light' : 'dark');
+
+    // Clear theme token gracefully inside existing user-logout button listener
+    const logoutBtn = document.getElementById('btn-user-logout');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            sessionStorage.removeItem('quiloo_theme');
+        });
+    }
+});
