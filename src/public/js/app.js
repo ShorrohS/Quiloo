@@ -397,75 +397,60 @@ document.addEventListener('DOMContentLoaded', () => {
     window.loadCapexLedger = loadCapexLedger;
 
     // --- TAB ROUTING ENGINE ---
-    function switchTab(tabId) {
-        // 1. Define exact pairs of navigation IDs and content panel IDs
-        const tabMapping = {
-            'tab-daily-ops': ['daily-ops-panel', 'tab-daily-ops'],
-            'tab-capex': ['capital-exp-panel', 'tab-capex'],
-            'tab-ledger': ['investment-panel', 'tab-ledger'],
-            'tab-admin': ['admin-panel', 'tab-admin']
+    function switchTab(clickedTabId) {
+        // Explicit clean mapping between button IDs/attributes and content panel IDs
+        const panelMapping = {
+            'tab-daily-ops': 'daily-ops-panel',
+            'tab-capex': 'capex-panel',
+            'tab-ledger': 'ledger-panel',
+            'tab-admin': 'admin-panel'
         };
 
         // Normalize input to find the right panel key
-        let targetedKey = Object.keys(tabMapping).find(key => key === tabId || tabMapping[key].includes(tabId)) || 'tab-daily-ops';
+        let targetedKey = Object.keys(panelMapping).find(key => key === clickedTabId || panelMapping[key] === clickedTabId) || 'tab-daily-ops';
 
-        // Update active tab buttons layout
-        document.querySelectorAll('.tab-btn').forEach(btn => {
-            const dataTab = btn.getAttribute('data-tab');
-            const isMatch = (dataTab === targetedKey) ||
-                            (targetedKey === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
-                            (targetedKey === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
-                            (targetedKey === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
-                            (targetedKey === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
-            if (isMatch) {
-                btn.classList.add('active');
-            } else {
-                btn.classList.remove('active');
-            }
-        });
+        // Loop through all panels and toggle cleanly
+        Object.keys(panelMapping).forEach(btnId => {
+            const panelId = panelMapping[btnId];
+            const panelEl = document.getElementById(panelId);
+            const btnEl = document.getElementById(btnId) || document.querySelector(`[data-tab="${btnId}"]`);
 
-        // 2. Loop through the four content containers corresponding to the verified IDs:
-        //    Daily Operations (tab-daily-ops), Capital Exp. (tab-capex), Investment (tab-ledger), Admin Panel (tab-admin)
-        const verifiedIds = {
-            'tab-daily-ops': 'tab-daily-ops',
-            'tab-capex': 'tab-capex',
-            'tab-ledger': 'tab-ledger',
-            'tab-admin': 'tab-admin'
-        };
-
-        Object.keys(verifiedIds).forEach(key => {
-            const id = verifiedIds[key];
-            const panel = document.getElementById(id);
-            if (panel) {
-                if (key === targetedKey) {
-                    // For revealing the active panel:
-                    panel.classList.remove('hidden');
-                    panel.style.display = ''; // Clear inline block so standard layout takes over
+            if (panelEl) {
+                if (btnId === targetedKey) {
+                    panelEl.classList.remove('hidden');
+                    panelEl.style.display = ''; // Restore native grid/block layout
+                    if (btnEl) {
+                        btnEl.classList.add('active');
+                        btnEl.classList.add('active-tab-style');
+                    }
                 } else {
-                    // For hiding panels:
-                    panel.classList.add('hidden');
-                    panel.style.setProperty('display', 'none', 'important');
+                    panelEl.classList.add('hidden');
+                    panelEl.style.setProperty('display', 'none', 'important');
+                    if (btnEl) {
+                        btnEl.classList.remove('active');
+                        btnEl.classList.remove('active-tab-style');
+                    }
                 }
             }
         });
-        
+
         console.log("Switched active tab view context to:", targetedKey);
 
-        // 3. Force data loaders directly so rows refresh instantly
+        // Explicitly run your data loaders based on the active selection
         try {
             if (targetedKey === 'tab-daily-ops') {
-                loadShopsList();
-                loadEggSalesList();
-                loadOpexList();
-                loadFinancialReports();
+                if (typeof loadShopsList === 'function') loadShopsList();
+                if (typeof loadEggSalesList === 'function') loadEggSalesList();
+                if (typeof loadOpexList === 'function') loadOpexList();
+                if (typeof loadFinancialReports === 'function') loadFinancialReports();
             } else if (targetedKey === 'tab-capex') {
-                loadCapexInvoices();
+                if (typeof loadCapexInvoices === 'function') loadCapexInvoices();
             } else if (targetedKey === 'tab-ledger') {
-                loadTransactions();
-                fetchAndCalculateLedger();
-                loadDocuments();
+                if (typeof loadTransactions === 'function') loadTransactions();
+                if (typeof fetchAndCalculateLedger === 'function') fetchAndCalculateLedger();
+                if (typeof loadDocuments === 'function') loadDocuments();
             } else if (targetedKey === 'tab-admin') {
-                loadAdminUsers();
+                if (typeof loadAdminUsers === 'function') loadAdminUsers();
             }
         } catch (loaderErr) {
             console.error('⚠️ [Tab Switch] Error running tab data loaders:', loaderErr);
