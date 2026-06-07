@@ -398,7 +398,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- TAB ROUTING ENGINE ---
     function switchTab(clickedTabId) {
-        // Explicit clean mapping between button IDs/attributes and content panel IDs
         const panelMapping = {
             'tab-daily-ops': 'daily-ops-panel',
             'tab-capex': 'capex-panel',
@@ -406,10 +405,13 @@ document.addEventListener('DOMContentLoaded', () => {
             'tab-admin': 'admin-panel'
         };
 
-        // Normalize input to find the right panel key
-        let targetedKey = Object.keys(panelMapping).find(key => key === clickedTabId || panelMapping[key] === clickedTabId) || 'tab-daily-ops';
+        // Clean substring match normalization to ensure keys map perfectly 
+        let targetedKey = Object.keys(panelMapping).find(key => 
+            key === clickedTabId || 
+            panelMapping[key] === clickedTabId || 
+            clickedTabId.includes(key.replace('tab-', ''))
+        ) || 'tab-daily-ops';
 
-        // Loop through all panels and toggle cleanly
         Object.keys(panelMapping).forEach(btnId => {
             const panelId = panelMapping[btnId];
             const panelEl = document.getElementById(panelId);
@@ -417,19 +419,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (panelEl) {
                 if (btnId === targetedKey) {
+                    panelEl.style.setProperty('display', 'block', 'important'); // Force block/override layout
                     panelEl.classList.remove('hidden');
-                    panelEl.style.display = ''; // Restore native grid/block layout
-                    if (btnEl) {
-                        btnEl.classList.add('active');
-                        btnEl.classList.add('active-tab-style');
-                    }
+                    if (btnEl) btnEl.classList.add('active', 'active-tab-style');
                 } else {
-                    panelEl.classList.add('hidden');
                     panelEl.style.setProperty('display', 'none', 'important');
-                    if (btnEl) {
-                        btnEl.classList.remove('active');
-                        btnEl.classList.remove('active-tab-style');
-                    }
+                    if (btnEl) btnEl.classList.remove('active', 'active-tab-style');
                 }
             }
         });
