@@ -690,11 +690,11 @@ body {
 .form-group select {
     background: rgba(0, 0, 0, 0.25);
     border: 1px solid var(--border-color);
-    padding: 0.7rem 0.85rem;
+    padding: 0.75rem 1rem;
     border-radius: 8px;
     color: #fff;
     font-family: var(--font-body);
-    font-size: 0.9rem;
+    font-size: 1rem;
     outline: none;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
     width: 100%;
@@ -2475,6 +2475,14 @@ body {
 }
 .reports-table tr:last-child {
     border-bottom: none;
+}
+
+/* Touch-friendly checkboxes */
+input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+    accent-color: var(--accent-primary);
 }
 
 

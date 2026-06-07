@@ -30,6 +30,101 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeFilter = 'All';
     let searchPhrase = '';
     let deferredPrompt = null; // Stashes the PWA installation trigger event
+    
+    let supabase = null;
+
+    async function initSupabase() {
+        try {
+            const response = await fetch('/api/auth/config');
+            const config = await response.json();
+            if (config.supabaseUrl && config.supabaseKey && window.supabase) {
+                console.log('⚡ Initializing client-side Supabase SDK instance...');
+                supabase = window.supabase.createClient(config.supabaseUrl, config.supabaseKey);
+
+                // EXPLICIT ROLE EVALUATION ON STATE CHANGE:
+                supabase.auth.onAuthStateChange(async (event, session) => {
+                    console.log('🔄 [Supabase Auth] onAuthStateChange event:', event);
+                    try {
+                        if (session && session.user) {
+                            const user = session.user;
+                            
+                            // Query the profiles table explicitly to fetch role and username
+                            let { data: profile, error } = await supabase
+                                .from('profiles')
+                                .select('role, username')
+                                .eq('id', user.id)
+                                .single();
+                            
+                            if (error) {
+                                console.error('Error querying profiles table for role:', error);
+                            }
+
+                            // Clear out hardcoded/default initialization strings.
+                            // If profile.role does not explicitly match 'Admin', lock down edit elements by default.
+                            const role = (profile && profile.role === 'Admin') ? 'Admin' : 'Business_User';
+                            const username = (profile && profile.username) || user.user_metadata?.username || user.email.split('@')[0];
+
+                            currentUser = {
+                                id: user.id,
+                                email: user.email,
+                                username: username,
+                                role: role
+                            };
+
+                            localStorage.setItem('authToken', session.access_token);
+                            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+
+                            // Redirect routing override wrapped in try/catch to debug mobile session caching
+                            try {
+                                if (role === 'Business_User') {
+                                    activeTab = 'tab-daily-ops';
+                                    
+                                    const tabBtnAdmin = document.getElementById('tab-btn-admin');
+                                    if (tabBtnAdmin) {
+                                        tabBtnAdmin.classList.add('hidden');
+                                    }
+
+                                    if (adminOnlyControls) {
+                                        adminOnlyControls.classList.add('hidden');
+                                        adminOnlyControls.hidden = true;
+                                        adminOnlyControls.style.display = 'none';
+                                    }
+
+                                    const dailyOpsBtn = document.querySelector('.tab-btn[data-tab="tab-daily-ops"]');
+                                    if (dailyOpsBtn) {
+                                        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                                        dailyOpsBtn.classList.add('active');
+                                    }
+
+                                    // Programmatically trigger the active state on Daily Operations tab
+                                    switchTab('tab-daily-ops');
+                                }
+                            } catch (redirectErr) {
+                                console.error('⚠️ [Auth Caching] Error in redirect routing override during state change:', redirectErr);
+                            }
+
+                            updateUIState(true);
+                        } else {
+                            // Signed out
+                            const token = localStorage.getItem('authToken');
+                            if (token && token !== 'mock-admin-token' && token !== 'mock-user-token') {
+                                currentUser = null;
+                                localStorage.removeItem('authToken');
+                                localStorage.removeItem('currentUser');
+                                updateUIState(false);
+                            }
+                        }
+                    } catch (e) {
+                        console.error('⚠️ [Auth State Change] Exception in state listener:', e);
+                    }
+                });
+            } else {
+                console.log('💡 Supabase SDK or credentials not available. Standard API flow will be used.');
+            }
+        } catch (err) {
+            console.warn('⚠️ Could not connect to Supabase config API:', err);
+        }
+    }
 
     const currencyFormatter = new Intl.NumberFormat('en-IN', {
         style: 'currency',
@@ -90,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Admin Action Triggers (Legacy Modal Trigger, profile indicators)
     const userProfileBadge = document.getElementById('user-profile-badge');
-    const userProfileInfo = document.getElementById('user-profile-info');
+    const usernameDisplay = document.getElementById('username-display');
     const btnUserLogout = document.getElementById('btn-user-logout');
     const readOnlyBanner = document.getElementById('read-only-banner');
 
@@ -301,12 +396,50 @@ document.addEventListener('DOMContentLoaded', () => {
             loginScreen.classList.add('hidden');
             appContainer.classList.remove('hidden');
 
-            userProfileInfo.innerText = `${currentUser.username} (${currentUser.role === 'Admin' ? 'Admin' : 'User'})`;
+            // Dynamically inject custom username and role label
+            if (usernameDisplay) {
+                if (currentUser.role === 'Business_User') {
+                    usernameDisplay.innerText = currentUser.username + ' (Business User)';
+                } else if (currentUser.role === 'Admin') {
+                    usernameDisplay.innerText = currentUser.username + ' (Admin)';
+                } else {
+                    usernameDisplay.innerText = currentUser.username;
+                }
+            }
             userProfileBadge.classList.remove('hidden');
 
+            // Redirect routing override wrapped in try/catch to debug mobile session caching
+            try {
+                if (currentUser.role === 'Business_User') {
+                    // Clear any 'Admin Panel' tabs from the active view
+                    if (tabBtnAdmin) {
+                        tabBtnAdmin.classList.add('hidden');
+                    }
+                    
+                    // Completely hide the admin ledger control buttons
+                    if (adminOnlyControls) {
+                        adminOnlyControls.classList.add('hidden');
+                        adminOnlyControls.hidden = true;
+                        adminOnlyControls.style.display = 'none';
+                    }
+
+                    // Force tab back to Daily Operations if admin pages were somehow selected
+                    if (activeTab === 'tab-admin' || activeTab === 'tab-ledger') {
+                        activeTab = 'tab-daily-ops';
+                    }
+                }
+            } catch (err) {
+                console.error('⚠️ [Auth Caching] Error in redirect routing override:', err);
+            }
+
+            const appTabs = document.getElementById('app-tabs');
             // Apply global visual permission modifications
             if (currentUser.role === 'Admin') {
                 tabBtnAdmin.classList.remove('hidden');
+                if (appTabs) {
+                    appTabs.classList.remove('grid-cols-3');
+                    appTabs.classList.add('grid-cols-4');
+                }
                 tabLedgerReadonlyBanner.classList.add('hidden');
 
                 // Unlock forms and configurations on Tab 3
@@ -340,6 +473,10 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 // Restricted permissions for Business_User role
                 tabBtnAdmin.classList.add('hidden');
+                if (appTabs) {
+                    appTabs.classList.remove('grid-cols-4');
+                    appTabs.classList.add('grid-cols-3');
+                }
                 tabLedgerReadonlyBanner.classList.remove('hidden');
 
                 // Lock Tab 3 forms, deletes and document mutations
@@ -1327,14 +1464,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // 5a. Render empty prefix spaces
         for (let i = 0; i < firstDayIndex; i++) {
             const space = document.createElement('div');
-            space.className = 'calendar-day empty';
+            space.className = 'calendar-day empty p-1 sm:p-3 text-xs sm:text-sm';
             calendarDaysGrid.appendChild(space);
         }
 
         // 5b. Render days of the month
         for (let day = 1; day <= totalDays; day++) {
             const dayBox = document.createElement('div');
-            dayBox.className = 'calendar-day';
+            dayBox.className = 'calendar-day p-1 sm:p-3 text-xs sm:text-sm';
             
             // Format target date YYYY-MM-DD
             const mStr = String(month + 1).padStart(2, '0');
@@ -1910,6 +2047,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const username = document.getElementById('login-email').value.trim();
         const password = document.getElementById('login-pass').value;
 
+        // Try client-side Supabase Auth if initialized
+        if (supabase) {
+            try {
+                const { data, error } = await supabase.auth.signInWithPassword({ email: username, password });
+                if (error) throw error;
+                // Client-side session and UI state will be updated via onAuthStateChange listener
+                return;
+            } catch (err) {
+                console.warn('⚠️ Client-side Supabase authentication failed. Trying backend API proxy...', err.message);
+            }
+        }
+
         try {
             const data = await safeFetchJson('/api/auth/login', {
                 method: 'POST',
@@ -1944,8 +2093,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // 2. Logout Session
-    btnUserLogout.addEventListener('click', () => {
+    btnUserLogout.addEventListener('click', async () => {
         if (confirm('Are you sure you want to log out of your session?')) {
+            if (supabase) {
+                try {
+                    await supabase.auth.signOut();
+                } catch (err) {
+                    console.warn('⚠️ Supabase client signout exception:', err);
+                }
+            }
             updateUIState(false);
         }
     });
@@ -2456,8 +2612,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeDates();
     checkDbStatus();
     
-    // Boot: Load configurations -> update session view states -> load calculations
-    loadAdminConfig().then(() => {
-        updateUIState(!!authToken);
+    // Boot: Initialize Supabase -> Load configurations -> update session view states -> load calculations
+    initSupabase().then(() => {
+        loadAdminConfig().then(() => {
+            updateUIState(!!authToken);
+        });
     });
 });

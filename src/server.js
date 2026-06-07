@@ -339,7 +339,14 @@ app.get('/api/ledger', verifyAuthToken, async (req, res) => {
     }
 });
 
-// --- NEW ADMINISTRATIVE REST API ENDPOINTS ---
+// Fetch Supabase client-side configuration parameters
+app.get('/api/auth/config', (req, res) => {
+    res.json({
+        supabaseUrl: process.env.SUPABASE_URL || null,
+        supabaseKey: process.env.SUPABASE_KEY || null,
+        dbType: db.getStatus().dbType
+    });
+});
 
 // Upgraded Login Endpoint (Supports Supabase Auth, local Postgres, and Mock Demo accounts)
 app.post('/api/auth/login', async (req, res) => {

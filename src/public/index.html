@@ -27,6 +27,16 @@
     <!-- Custom Style Sheet -->
     <link rel="stylesheet" href="css/style.css">
     
+    <!-- Tailwind CSS CDN (Preflight disabled to protect page-wide styles) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        corePlugins: {
+          preflight: false
+        }
+      }
+    </script>
+    
     <!-- Chart.js CDN for beautiful interactive charts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
@@ -88,7 +98,7 @@
         </div>
     </div>
 
-    <div id="app-container" class="app-container hidden">
+    <div id="app-container" class="app-container w-full max-w-full px-2 sm:px-6 overflow-x-hidden hidden">
         
         <!-- HEADER -->
         <header class="app-header">
@@ -110,7 +120,7 @@
                 <!-- Active User Account Profile Badge -->
                 <div id="user-profile-badge" class="db-status-badge hidden" style="border-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); color: #fff;">
                     <span style="font-size: 1.1rem; line-height: 1;">👤</span>
-                    <span id="user-profile-info" style="font-weight: 500;">User (Role)</span>
+                    <span id="username-display" style="font-weight: 500;">User (Role)</span>
                 </div>
 
                 <!-- Logout Button -->
@@ -124,11 +134,11 @@
         </header>
 
         <!-- PERSISTENT TAB NAVIGATION BAR -->
-        <div id="app-tabs" class="app-tabs">
-            <button class="tab-btn active" data-tab="tab-daily-ops">Daily Operations</button>
-            <button class="tab-btn" data-tab="tab-capex">Capital Expenditure & Invoices</button>
-            <button class="tab-btn" data-tab="tab-ledger">Investment & Debt</button>
-            <button class="tab-btn hidden" id="tab-btn-admin" data-tab="tab-admin">Admin Panel</button>
+        <div id="app-tabs" class="app-tabs grid grid-cols-3 gap-1 p-1 bg-slate-900 rounded-lg sm:flex sm:flex-row sm:bg-transparent sm:rounded-none">
+            <button class="tab-btn active text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-daily-ops">Daily Operations</button>
+            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-capex">Capital Exp.</button>
+            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-ledger">Investment</button>
+            <button class="tab-btn hidden text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" id="tab-btn-admin" data-tab="tab-admin">Admin Panel</button>
         </div>
 
         <!-- DATABASE CONFIG WARNING BANNER -->
@@ -161,10 +171,10 @@
 
             <!-- TAB 1: DAILY OPERATIONS -->
             <div id="tab-daily-ops" class="tab-content">
-                <div class="tab-grid-layout" style="grid-template-columns: 1fr 1.6fr; gap: 1.5rem; align-items: start;">
+                <div class="tab-grid-layout flex flex-col lg:flex-row gap-4 items-start w-full">
                     
                     <!-- LEFT SIDEBAR: WIZARDS & MANAGERS -->
-                    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                    <div class="w-full lg:w-[38%] flex flex-col gap-4">
                         
                         <!-- Component B: Daily Log Entry Wizard -->
                         <div class="glass-panel form-card">
@@ -180,7 +190,7 @@
                                 <!-- Date Selection -->
                                 <div class="form-group">
                                     <label for="wizard-date">Operation Date</label>
-                                    <input type="date" id="wizard-date" required>
+                                    <input type="date" id="wizard-date" class="py-3 px-4 text-base" required>
                                 </div>
 
                                 <!-- Section B1: Egg Sales -->
@@ -188,7 +198,7 @@
                                 
                                 <div class="form-group">
                                     <label for="wizard-shop-select">Select Target Shop</label>
-                                    <select id="wizard-shop-select" required>
+                                    <select id="wizard-shop-select" class="py-3 px-4 text-base" required>
                                         <option value="" disabled selected>Choose a customer shop...</option>
                                         <!-- Dynamic options -->
                                     </select>
@@ -197,22 +207,22 @@
                                 <div class="form-group-row">
                                     <div class="form-group flex-1">
                                         <label for="wizard-eggs-sold">Eggs Sold</label>
-                                        <input type="number" id="wizard-eggs-sold" placeholder="0" min="0" required>
+                                        <input type="number" id="wizard-eggs-sold" class="py-3 px-4 text-base" placeholder="0" min="0" required>
                                     </div>
                                     <div class="form-group flex-1">
                                         <label for="wizard-rate-applied">Price per Egg (₹)</label>
-                                        <input type="number" id="wizard-rate-applied" placeholder="0.00" min="0" step="0.01" required>
+                                        <input type="number" id="wizard-rate-applied" class="py-3 px-4 text-base" placeholder="0.00" min="0" step="0.01" required>
                                     </div>
                                 </div>
 
                                 <div class="form-group">
                                     <label for="wizard-total-revenue">Calculated Revenue (₹)</label>
-                                    <input type="number" id="wizard-total-revenue" placeholder="0.00" min="0" step="0.01" required readonly style="background: rgba(255,255,255,0.02); color: var(--accent-success); font-weight: 700;">
+                                    <input type="number" id="wizard-total-revenue" class="py-3 px-4 text-base" placeholder="0.00" min="0" step="0.01" required readonly style="background: rgba(255,255,255,0.02); color: var(--accent-success); font-weight: 700;">
                                 </div>
 
                                 <!-- Wholesale buyout switch -->
                                 <div class="form-group" style="flex-direction: row; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.01); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: 8px;">
-                                    <input type="checkbox" id="wizard-wholesale-buyout" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <input type="checkbox" id="wizard-wholesale-buyout" class="py-3 px-4 text-base" style="width: 24px; height: 24px; cursor: pointer;">
                                     <label for="wizard-wholesale-buyout" style="margin: 0; cursor: pointer; display: flex; flex-direction: column;">
                                         <span style="font-weight: 600; color: #fff;">Wholesale Buy-and-Flip</span>
                                         <span style="font-size: 0.75rem; color: var(--color-text-muted);">Eggs purchased from wholesaler and sold at cost</span>
@@ -222,12 +232,12 @@
                                 <!-- Wholesale cost input (hidden by default) -->
                                 <div id="wizard-wholesale-cost-container" class="form-group hidden">
                                     <label for="wizard-wholesale-cost">Wholesale Cost (₹)</label>
-                                    <input type="number" id="wizard-wholesale-cost" placeholder="0.00" min="0" step="0.01" value="0">
+                                    <input type="number" id="wizard-wholesale-cost" class="py-3 px-4 text-base" placeholder="0.00" min="0" step="0.01" value="0">
                                 </div>
 
                                 <div class="form-group">
                                     <label for="wizard-sales-notes">Sales Notes</label>
-                                    <input type="text" id="wizard-sales-notes" placeholder="E.g., Special packaging size request, delivery notes">
+                                    <input type="text" id="wizard-sales-notes" class="py-3 px-4 text-base" placeholder="E.g., Special packaging size request, delivery notes">
                                 </div>
 
                                 <!-- Section B2: Quick Opex Log -->
@@ -236,7 +246,7 @@
                                 <div class="form-group-row">
                                     <div class="form-group flex-1">
                                         <label for="wizard-opex-category">Opex Category</label>
-                                        <select id="wizard-opex-category">
+                                        <select id="wizard-opex-category" class="py-3 px-4 text-base">
                                             <option value="" selected>No Expenditure logged...</option>
                                             <option value="Land Lease">Land Lease</option>
                                             <option value="House Rent Storage">House Rent Storage</option>
@@ -247,13 +257,13 @@
                                     </div>
                                     <div class="form-group flex-1">
                                         <label for="wizard-opex-amount">Opex Amount (₹)</label>
-                                        <input type="number" id="wizard-opex-amount" placeholder="0.00" min="0" step="0.01">
+                                        <input type="number" id="wizard-opex-amount" class="py-3 px-4 text-base" placeholder="0.00" min="0" step="0.01">
                                     </div>
                                 </div>
 
                                 <div class="form-group">
                                     <label for="wizard-opex-desc">Expenditure Description</label>
-                                    <input type="text" id="wizard-opex-desc" placeholder="E.g., Purchased 2 feed sacks, vehicle gas refuel">
+                                    <input type="text" id="wizard-opex-desc" class="py-3 px-4 text-base" placeholder="E.g., Purchased 2 feed sacks, vehicle gas refuel">
                                 </div>
 
                                 <button type="submit" class="btn btn-secondary btn-block animate-shine" style="height: 48px; font-weight: 600;">
@@ -278,24 +288,24 @@
                                 <input type="hidden" id="shop-id-input">
                                 <div class="form-group">
                                     <label for="shop-name">Shop Name</label>
-                                    <input type="text" id="shop-name" placeholder="E.g., Green Valley Foods" required>
+                                    <input type="text" id="shop-name" class="py-3 px-4 text-base" placeholder="E.g., Green Valley Foods" required>
                                 </div>
                                 <div class="form-group-row">
                                     <div class="form-group flex-1">
                                         <label for="shop-type">Shop Classification</label>
-                                        <select id="shop-type" required>
+                                        <select id="shop-type" class="py-3 px-4 text-base" required>
                                             <option value="Regular" selected>Regular Customer</option>
                                             <option value="Temporary">Temporary Customer</option>
                                         </select>
                                     </div>
                                     <div class="form-group flex-1">
                                         <label for="shop-default-rate">Default Egg Price (₹)</label>
-                                        <input type="number" id="shop-default-rate" placeholder="4.50" min="0" step="0.01" required>
+                                        <input type="number" id="shop-default-rate" class="py-3 px-4 text-base" placeholder="4.50" min="0" step="0.01" required>
                                     </div>
                                 </div>
                                 <div class="form-group">
                                     <label for="shop-phone">Contact Phone</label>
-                                    <input type="tel" id="shop-phone" placeholder="Optional phone number">
+                                    <input type="tel" id="shop-phone" class="py-3 px-4 text-base" placeholder="Optional phone number">
                                 </div>
                                 <div style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
                                     <button type="submit" id="btn-save-shop" class="btn btn-secondary flex-1" style="height: 38px;">Save Shop</button>
@@ -315,7 +325,7 @@
                     </div>
 
                     <!-- RIGHT MAIN CONTENT: CALENDAR VIEW, STATS & LEDGERS -->
-                    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                    <div class="w-full lg:w-[62%] flex flex-col gap-4">
                         
                         <!-- PnL Stat Summary row -->
                         <div class="kpi-container" style="grid-template-columns: repeat(3, 1fr); gap: 1rem;">
@@ -358,8 +368,14 @@
                             <!-- Calendar Grid Container -->
                             <div style="padding: 1.25rem;">
                                 <!-- Weekday Labels -->
-                                <div class="calendar-grid-weekdays">
-                                    <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                                <div class="calendar-grid-weekdays grid grid-cols-7 gap-1 text-center font-semibold text-xs sm:text-sm uppercase tracking-wider text-slate-400 mb-2">
+                                    <span><span class="sm:hidden">S</span><span class="hidden sm:inline">Sun</span></span>
+                                    <span><span class="sm:hidden">M</span><span class="hidden sm:inline">Mon</span></span>
+                                    <span><span class="sm:hidden">T</span><span class="hidden sm:inline">Tue</span></span>
+                                    <span><span class="sm:hidden">W</span><span class="hidden sm:inline">Wed</span></span>
+                                    <span><span class="sm:hidden">T</span><span class="hidden sm:inline">Thu</span></span>
+                                    <span><span class="sm:hidden">F</span><span class="hidden sm:inline">Fri</span></span>
+                                    <span><span class="sm:hidden">S</span><span class="hidden sm:inline">Sat</span></span>
                                 </div>
                                 <!-- Calendar Days Grid -->
                                 <div id="calendar-days-grid" class="calendar-days-grid">
@@ -387,8 +403,8 @@
                                     </div>
                                     <span id="sales-history-count" class="count-badge" style="background: rgba(16,185,129,0.05); color: var(--accent-success); border-color: rgba(16,185,129,0.1);">0 entries</span>
                                 </div>
-                                <div class="table-container scrollable-x" style="max-height: 250px; padding: 0.5rem 0;">
-                                    <table class="ledger-table" style="font-size: 0.78rem;">
+                                <div class="table-container w-full overflow-x-auto min-w-0 block" style="max-height: 250px; padding: 0.5rem 0;">
+                                    <table id="egg-sales-ledger" class="ledger-table" style="font-size: 0.78rem;">
                                         <thead>
                                             <tr>
                                                 <th>Date</th>
@@ -413,8 +429,8 @@
                                     </div>
                                     <span id="opex-history-count" class="count-badge" style="background: rgba(239,68,68,0.05); color: var(--accent-danger); border-color: rgba(239,68,68,0.1);">0 entries</span>
                                 </div>
-                                <div class="table-container scrollable-x" style="max-height: 250px; padding: 0.5rem 0;">
-                                    <table class="ledger-table" style="font-size: 0.78rem;">
+                                <div class="table-container w-full overflow-x-auto min-w-0 block" style="max-height: 250px; padding: 0.5rem 0;">
+                                    <table id="opex-expenditures" class="ledger-table" style="font-size: 0.78rem;">
                                         <thead>
                                             <tr>
                                                 <th>Date</th>
@@ -458,14 +474,11 @@
                             <button id="btn-refresh-reports" class="btn btn-primary animate-shine" style="height: 34px; padding: 0 1rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600;">
                                 Apply Filter
                             </button>
-                        </div>
-                    </div>
-
-                    <!-- Side-by-side Tables Layout -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1.5rem;">
+                                            <!-- Side-by-side Tables Layout -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 w-full">
                         
                         <!-- Left Table: PnL Master View -->
-                        <div class="glass-panel" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
+                        <div class="glass-panel w-full overflow-x-auto min-w-0 block" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
                             <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-success); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
                                 <span>Profit & Loss (P&L) Master View</span>
                                 <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-pnl-range">Date Range</span>
@@ -513,9 +526,9 @@
                                 </tbody>
                             </table>
                         </div>
-
+ 
                         <!-- Right Table: Assets & Liabilities Master -->
-                        <div class="glass-panel" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
+                        <div class="glass-panel w-full overflow-x-auto min-w-0 block" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
                             <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
                                 <span>Assets & Liabilities (A&L) Master</span>
                                 <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-al-as-on">As on End Date</span>
@@ -570,9 +583,9 @@
 
             <!-- TAB 2: CAPITAL EXPENDITURE & INVOICES -->
             <div id="tab-capex" class="tab-content hidden">
-                <div class="tab-grid-layout">
+                <div class="tab-grid-layout flex flex-col lg:flex-row gap-4 items-start w-full">
                     <!-- Form Panel (Maker Entry) -->
-                    <div class="glass-panel form-card">
+                    <div class="glass-panel form-card w-full lg:w-[38%]">
                         <div class="card-header border-bottom">
                             <div class="header-icon-title">
                                 <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-info);">
@@ -584,16 +597,16 @@
                         <form id="capex-form" class="transaction-form" style="padding-top: 1.25rem;">
                             <div class="form-group">
                                 <label for="capex-date">Expense Date</label>
-                                <input type="date" id="capex-date" required>
+                                <input type="date" id="capex-date" class="py-3 px-4 text-base" required>
                             </div>
                             <div class="form-group-row">
                                 <div class="form-group flex-1">
                                     <label for="capex-amount">Amount (₹)</label>
-                                    <input type="number" id="capex-amount" placeholder="0.00" min="0.01" step="0.01" required>
+                                    <input type="number" id="capex-amount" class="py-3 px-4 text-base" placeholder="0.00" min="0.01" step="0.01" required>
                                 </div>
                                 <div class="form-group flex-1">
                                     <label for="capex-category">Category</label>
-                                    <select id="capex-category" required>
+                                    <select id="capex-category" class="py-3 px-4 text-base" required>
                                         <option value="Farm Setup" selected>Farm Setup</option>
                                         <option value="Equipment">Equipment</option>
                                         <option value="Storage Office Upkeep">Storage Office Upkeep</option>
@@ -603,7 +616,7 @@
                                 </div>
                             </div>
                             <div class="form-group" style="flex-direction: row; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.01); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: 8px;">
-                                <input type="checkbox" id="capex-bill-not-present" style="width: 18px; height: 18px; cursor: pointer;">
+                                <input type="checkbox" id="capex-bill-not-present" class="py-3 px-4 text-base" style="width: 24px; height: 24px; cursor: pointer;">
                                 <label for="capex-bill-not-present" style="margin: 0; cursor: pointer; display: flex; flex-direction: column;">
                                     <span style="font-weight: 600; color: #fff;">Bill/Invoice Not Present</span>
                                     <span style="font-size: 0.75rem; color: var(--color-text-muted);">Toggles file upload to optional, makes comments mandatory</span>
@@ -611,18 +624,18 @@
                             </div>
                             <div class="form-group" id="capex-file-container">
                                 <label for="capex-file-input" id="capex-file-label">Upload Bill/Invoice (Required)</label>
-                                <input type="file" id="capex-file-input" accept=".pdf,.png,.jpg,.jpeg">
+                                <input type="file" id="capex-file-input" class="py-3 px-4 text-base" accept=".pdf,.png,.jpg,.jpeg">
                             </div>
                             <div class="form-group">
                                 <label for="capex-maker-comments" id="capex-comments-label">Maker Comments (Optional)</label>
-                                <textarea id="capex-maker-comments" rows="3" placeholder="Provide context, vendor details, or justification..."></textarea>
+                                <textarea id="capex-maker-comments" class="py-3 px-4 text-base" rows="3" placeholder="Provide context, vendor details, or justification..."></textarea>
                             </div>
                             <button type="submit" class="btn btn-secondary btn-block animate-shine">Log Capital Expenditure</button>
                         </form>
                     </div>
                     
                     <!-- Table Panel (Maker-Checker Action Grid) -->
-                    <div class="glass-panel list-card flex-grow-card" style="height: auto;">
+                    <div class="glass-panel list-card flex-grow-card w-full lg:w-[62%]" style="height: auto;">
                         <div class="card-header border-bottom">
                             <div class="header-icon-title">
                                 <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -633,7 +646,7 @@
                             <span id="capex-count" class="count-badge">0 items</span>
                         </div>
                         
-                        <div class="table-container scrollable-x scrollable-y" style="max-height: 480px; padding: 1rem;">
+                        <div class="table-container w-full overflow-x-auto min-w-0 block scrollable-y" style="max-height: 480px; padding: 1rem;">
                             <table class="ledger-table" style="min-width: 800px; font-size: 0.8rem;">
                                 <thead>
                                     <tr>
@@ -666,10 +679,10 @@
                     <span><strong>Read-Only View Mode:</strong> You are logged in as a Business User. Capital calculations, interest agreements, and ledger writes/deletes are protected.</span>
                 </div>
 
-                <div class="dashboard-grid">
+                <div class="dashboard-grid flex flex-col lg:grid lg:grid-cols-[350px_minmax(0,1fr)] gap-4 lg:gap-6 w-full">
             
             <!-- CONTROLS & GLOBAL CONFIG -->
-            <section class="grid-span-all controls-card glass-panel">
+            <section class="lg:col-span-2 controls-card glass-panel w-full">
                 <div style="display: flex; flex-direction: column; gap: 1.25rem;">
                     <!-- Title Bar -->
                     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
@@ -692,7 +705,7 @@
                                 </svg>
                                 Agreement Start Date
                             </label>
-                            <input type="date" id="agreement-start-input" class="admin-only-input" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;">
+                            <input type="date" id="agreement-start-input" class="admin-only-input py-3 px-4 text-base" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;">
                         </div>
 
                         <!-- Agreement End Date -->
@@ -703,7 +716,7 @@
                                 </svg>
                                 Agreement End Date
                             </label>
-                            <input type="date" id="agreement-end-input" class="admin-only-input" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;">
+                            <input type="date" id="agreement-end-input" class="admin-only-input py-3 px-4 text-base" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;">
                         </div>
 
                         <!-- Agreement Interest Rate -->
@@ -715,7 +728,7 @@
                                 Agreement Interest Rate
                             </label>
                             <div class="input-with-suffix">
-                                <input type="number" id="agreement-rate-input" class="admin-only-input" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;" placeholder="14" min="0" max="100" step="0.01">
+                                <input type="number" id="agreement-rate-input" class="admin-only-input py-3 px-4 text-base" readonly disabled style="background: rgba(255,255,255,0.02); color: var(--color-text-muted); border-style: dashed;" placeholder="14" min="0" max="100" step="0.01">
                                 <span class="suffix">%</span>
                             </div>
                         </div>
@@ -741,7 +754,7 @@
                                 </svg>
                                 Calculation Target Date
                             </label>
-                            <input type="date" id="calculation-date-input" hidden>
+                            <input type="date" id="calculation-date-input" class="py-3 px-4 text-base" hidden>
                         </div>
 
                         <button id="btn-recalculate" class="btn btn-primary animate-shine" style="height: 48px; flex-grow: 0;" hidden>
@@ -755,7 +768,7 @@
             </section>
 
             <!-- KPI SUMMARY CARDS -->
-            <section class="grid-span-all kpi-container">
+            <section class="lg:col-span-2 kpi-container w-full">
                 
                 <!-- KPI: Total Disbursed -->
                 <div class="kpi-card glass-panel status-disbursement">
@@ -830,7 +843,7 @@
             </section>
 
             <!-- LEFT SIDEBAR: TRANSACTION PANEL -->
-            <section class="left-sidebar">
+            <section class="left-sidebar w-full flex flex-col gap-4">
                 
                 <!-- Card: Add Transaction -->
                 <div class="glass-panel form-card" style="position: relative; overflow: hidden;">
@@ -855,7 +868,7 @@
                         <div class="form-group-row">
                             <div class="form-group flex-1">
                                 <label for="tx-type">Transaction Type</label>
-                                <select id="tx-type" required>
+                                <select id="tx-type" class="py-3 px-4 text-base" required>
                                     <option value="disbursement" selected>Disbursement (+ Principal)</option>
                                     <option value="repayment">Repayment (- Principal)</option>
                                     <option value="interest_payment">Interest Payment (- Interest)</option>
@@ -865,18 +878,18 @@
 
                         <div class="form-group">
                             <label for="tx-amount">Amount (₹)</label>
-                            <input type="number" id="tx-amount" placeholder="0.00" min="0.01" step="0.01" required>
+                            <input type="number" id="tx-amount" class="py-3 px-4 text-base" placeholder="0.00" min="0.01" step="0.01" required>
                             <small class="form-help">Always enter a positive value. De-allocation/subtraction is automatically handled for repayments.</small>
                         </div>
 
                         <div class="form-group">
                             <label for="tx-date">Transaction Date</label>
-                            <input type="date" id="tx-date" required>
+                            <input type="date" id="tx-date" class="py-3 px-4 text-base" required>
                         </div>
 
                         <div class="form-group">
                             <label for="tx-notes">Notes / Purpose</label>
-                            <textarea id="tx-notes" rows="2" placeholder="Describe the transaction purpose (optional)..."></textarea>
+                            <textarea id="tx-notes" class="py-3 px-4 text-base" rows="2" placeholder="Describe the transaction purpose (optional)..."></textarea>
                         </div>
 
                         <button type="submit" class="btn btn-secondary btn-block">
@@ -917,7 +930,7 @@
             </section>
 
             <!-- RIGHT SECTION: CHART & LEDGER TABLE -->
-            <section class="main-content">
+            <section class="main-content w-full flex flex-col gap-4">
                 
                 <!-- Card: Amortization & Installment Estimator -->
                 <div id="installment-estimator-card" class="glass-panel hidden" style="border-left: 4px solid var(--accent-success); animation: fadeIn 0.4s ease; margin-bottom: 0.25rem;">
