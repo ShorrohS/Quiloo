@@ -1657,6 +1657,13 @@ body {
     color: var(--color-text-muted);
 }
 
+.pwa-install-hint {
+    font-size: 0.78rem;
+    color: #cbd5e1;
+    opacity: 0.95;
+    max-width: 360px;
+}
+
 .pwa-install-actions {
     display: flex;
     align-items: center;
@@ -1934,6 +1941,543 @@ body {
         font-size: 0.85rem !important;
     }
 }
+
+/* ==========================================================================
+   MULTI-ROLE AUTHENTICATION & TABS SYSTEM STYLES
+   ========================================================================== */
+
+/* Top level full screen Login Screen overlay */
+.login-screen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(11, 13, 16, 0.93);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    animation: fadeIn 0.3s ease;
+}
+
+.login-card {
+    width: 90%;
+    max-width: 440px;
+    padding: 2.5rem;
+    animation: slide-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.login-logo {
+    font-size: 3rem;
+    text-align: center;
+    margin-bottom: 0.5rem;
+    animation: float-logo 3s ease-in-out infinite;
+}
+
+.login-title {
+    font-family: var(--font-heading);
+    font-size: 1.8rem;
+    font-weight: 800;
+    text-align: center;
+    background: linear-gradient(135deg, #fff 0%, var(--color-text-muted) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 0.25rem;
+}
+
+.login-subtitle {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    text-align: center;
+    margin-bottom: 2rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.demo-login-helper {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.demo-login-helper p {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    margin-bottom: 0.75rem;
+    text-align: center;
+}
+
+.demo-login-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+.btn-demo {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-color);
+    color: var(--color-text);
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-demo:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-hover);
+}
+
+.btn-demo.admin-demo:hover {
+    box-shadow: 0 0 10px rgba(139, 92, 246, 0.2);
+    border-color: var(--accent-primary);
+}
+
+.btn-demo.user-demo:hover {
+    box-shadow: 0 0 10px rgba(6, 182, 212, 0.2);
+    border-color: var(--accent-secondary);
+}
+
+/* 3-Tab Persistent Navigation Bar */
+.app-tabs {
+    display: flex;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 2px;
+    margin-bottom: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(11, 13, 16, 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding-top: 0.5rem;
+}
+
+.tab-btn {
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--color-text-muted);
+    font-family: var(--font-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+    padding: 0.75rem 1.25rem;
+    cursor: pointer;
+    border-radius: 8px 8px 0 0;
+    position: relative;
+    transition: all 0.2s ease;
+}
+
+.tab-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.tab-btn.active {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.tab-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
+    border-radius: 99px;
+    box-shadow: 0 0 8px var(--accent-primary);
+}
+
+/* Form lock notification styling on Tab 3 for Business User */
+.readonly-prompt-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    background: rgba(245, 158, 11, 0.05);
+    border: 1px solid rgba(245, 158, 11, 0.15);
+    border-radius: 12px;
+    color: var(--accent-warning);
+    margin-bottom: 1.25rem;
+    font-size: 0.85rem;
+}
+
+/* Common Layouts for Tabs 1 and 2 */
+.tab-grid-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+    .tab-grid-layout {
+        grid-template-columns: 380px 1fr;
+    }
+}
+
+/* User Management Dashboard Panel */
+.user-mgmt-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.users-table-wrapper {
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.users-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.users-table th,
+.users-table td {
+    padding: 0.9rem 1.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.users-table th {
+    background: rgba(255, 255, 255, 0.02);
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.users-table tr:hover td {
+    background: rgba(255, 255, 255, 0.01);
+}
+
+.user-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+.user-badge.admin {
+    background: rgba(139, 92, 246, 0.1);
+    color: var(--accent-primary);
+    border-color: rgba(139, 92, 246, 0.2);
+}
+
+.user-badge.business_user {
+    background: rgba(6, 182, 212, 0.1);
+    color: var(--accent-secondary);
+    border-color: rgba(6, 182, 212, 0.2);
+}
+
+.action-buttons-group {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.btn-inline-action {
+    background: none;
+    border: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    padding: 0.35rem;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.btn-inline-action:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+}
+
+.btn-inline-action.delete:hover {
+    color: var(--accent-danger);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+/* User management form inputs adjustment */
+.row-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+/* --- WIZARD DIVIDER --- */
+.wizard-section-divider {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-secondary);
+    border-bottom: 1px solid rgba(6, 182, 212, 0.15);
+    padding-bottom: 0.4rem;
+    margin-top: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* --- CALENDAR GRID LAYOUT --- */
+.calendar-grid-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.calendar-days-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+}
+
+.calendar-day {
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 6px;
+    background: rgba(255, 255, 255, 0.01);
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    position: relative;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    user-select: none;
+}
+
+.calendar-day:hover:not(.empty) {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.calendar-day.empty {
+    background: transparent;
+    border: none;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* Performance Colorings */
+.calendar-day.green {
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.25);
+    color: #a7f3d0;
+}
+.calendar-day.green:hover {
+    border-color: var(--accent-success);
+    background: rgba(16, 185, 129, 0.12);
+}
+
+.calendar-day.red {
+    background: rgba(239, 68, 68, 0.08);
+    border-color: rgba(239, 68, 68, 0.25);
+    color: #fca5a5;
+}
+.calendar-day.red:hover {
+    border-color: var(--accent-danger);
+    background: rgba(239, 68, 68, 0.12);
+}
+
+.calendar-day.amber {
+    background: rgba(245, 158, 11, 0.06);
+    border-color: rgba(245, 158, 11, 0.2);
+    color: #fde68a;
+}
+.calendar-day.amber:hover {
+    border-color: var(--accent-warning);
+    background: rgba(245, 158, 11, 0.1);
+}
+
+.calendar-day.missed {
+    background: rgba(255, 255, 255, 0.005);
+    border: 1px dashed rgba(255, 255, 255, 0.08);
+    color: var(--color-text-muted);
+}
+.calendar-day.missed:hover {
+    border-color: rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.015);
+}
+
+.day-number {
+    font-family: var(--font-heading);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.day-amount {
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Legend items */
+.legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+.legend-dot.green { background: var(--accent-success); }
+.legend-dot.red { background: var(--accent-danger); }
+.legend-dot.amber { background: var(--accent-warning); }
+.legend-dot.missed { border: 1.5px dashed var(--color-text-muted); }
+
+/* --- SHOP REGISTRY ITEM --- */
+.shop-item-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    transition: border-color 0.2s ease;
+}
+.shop-item-card:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.shop-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.shop-item-name {
+    font-weight: 600;
+    font-size: 0.82rem;
+    color: #fff;
+}
+
+.shop-item-details {
+    font-size: 0.7rem;
+    color: var(--color-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.shop-item-actions {
+    display: flex;
+    gap: 0.35rem;
+}
+
+.shop-type-tag {
+    font-size: 0.6rem;
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.shop-type-tag.regular {
+    background: rgba(99, 102, 241, 0.15);
+    color: #a5b4fc;
+}
+.shop-type-tag.temporary {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fde68a;
+}
+
+/* --- WORKFLOW STATUS BADGES --- */
+.status-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    display: inline-block;
+}
+.status-badge.pending {
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--accent-warning);
+    border-color: rgba(245, 158, 11, 0.2);
+}
+.status-badge.approved {
+    background: rgba(16, 185, 129, 0.1);
+    color: var(--accent-success);
+    border-color: rgba(16, 185, 129, 0.2);
+}
+.status-badge.rejected {
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--accent-danger);
+    border-color: rgba(239, 68, 68, 0.2);
+}
+
+/* --- VALIDATION STATUS INDICATORS --- */
+.validation-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    margin: 0 auto;
+}
+.validation-indicator.valid {
+    color: var(--accent-success);
+    background: rgba(16, 185, 129, 0.15);
+}
+.validation-indicator.invalid {
+    color: var(--accent-danger);
+    background: rgba(239, 68, 68, 0.15);
+}
+
+/* --- FINANCIAL REPORTS TABLE --- */
+.reports-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    color: var(--color-text);
+}
+.reports-table td {
+    padding: 0.5rem 0.75rem;
+}
+.reports-table tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+}
+.reports-table tr:hover {
+    background: rgba(255, 255, 255, 0.01);
+}
+.reports-table tr.report-row-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-weight: 700;
+    color: #fff;
+}
+.reports-table tr:last-child {
+    border-bottom: none;
+}
+
+
 
 
 

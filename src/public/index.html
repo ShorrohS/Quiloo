@@ -7,6 +7,9 @@
     
     <!-- PWA Installability Metadata & System Colors -->
     <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="512x512" href="/icons/icon-512.png">
+    <meta name="application-name" content="Quiloo">
     <meta name="theme-color" content="#8b5cf6">
     <meta name="mobile-web-app-capable" content="yes">
     
@@ -26,6 +29,9 @@
     
     <!-- Chart.js CDN for beautiful interactive charts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Supabase Client JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
     <!-- Main Background Glows for Premium Aesthetic -->
@@ -39,6 +45,7 @@
             <div class="pwa-install-text">
                 <strong>Install Quiloo App</strong>
                 <span>Add to home screen for immediate native interest tracking!</span>
+                <p id="pwa-install-hint" class="pwa-install-hint">Install is available on supported mobile browsers.</p>
             </div>
             <div class="pwa-install-actions">
                 <button id="btn-pwa-install" class="btn btn-primary animate-shine" style="height: 32px; padding: 0 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600;">Install</button>
@@ -47,7 +54,41 @@
         </div>
     </div>
 
-    <div class="app-container">
+    <!-- ==========================================================================
+         TOP LEVEL SECURE LOGIN OVERLAY
+         ========================================================================== -->
+    <div id="login-screen" class="login-screen">
+        <div class="login-card glass-panel">
+            <div class="login-logo">🍳</div>
+            <h2 class="login-title">QUILOO</h2>
+            <p class="login-subtitle">Secure Access Portal</p>
+            
+            <form id="login-form" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                <div class="form-group">
+                    <label for="login-email">Account Email / Username</label>
+                    <input type="text" id="login-email" placeholder="Enter your email or username" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="login-pass">Account Password</label>
+                    <input type="password" id="login-pass" placeholder="Enter password" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block animate-shine" style="height: 48px; margin-top: 0.5rem;">
+                    Sign In Securely
+                </button>
+            </form>
+            
+            <!-- Quick Demo Login helper (highly helpful for testing in local environment) -->
+            <div class="demo-login-helper">
+                <p>💡 Running in Local Test Mode? Use Quick Login:</p>
+                <div class="demo-login-buttons">
+                    <button class="btn-demo admin-demo" id="btn-quick-admin" type="button" title="Login as Admin">Admin Access</button>
+                    <button class="btn-demo user-demo" id="btn-quick-user" type="button" title="Login as Business User">Business User</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-container" class="app-container hidden">
         
         <!-- HEADER -->
         <header class="app-header">
@@ -66,23 +107,29 @@
                     <span class="status-label">Checking Database...</span>
                 </div>
 
-                <!-- Admin Action Button -->
-                <button id="btn-admin-access" class="btn btn-secondary animate-shine" style="height: 38px; padding: 0 1rem; border-radius: 9999px; font-size: 0.85rem; display: flex; align-items: center; gap: 0.25rem;">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-                    </svg>
-                    <span id="admin-btn-label">Admin Access</span>
-                </button>
+                <!-- Active User Account Profile Badge -->
+                <div id="user-profile-badge" class="db-status-badge hidden" style="border-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); color: #fff;">
+                    <span style="font-size: 1.1rem; line-height: 1;">👤</span>
+                    <span id="user-profile-info" style="font-weight: 500;">User (Role)</span>
+                </div>
 
-                <!-- Change Password Button (Admin Only) -->
-                <button id="btn-change-password" class="btn btn-primary animate-shine hidden" style="height: 38px; padding: 0 1rem; border-radius: 9999px; font-size: 0.85rem; display: flex; align-items: center; gap: 0.25rem;">
+                <!-- Logout Button -->
+                <button id="btn-user-logout" class="btn btn-primary animate-shine" style="height: 38px; padding: 0 1rem; border-radius: 9999px; font-size: 0.85rem; display: flex; align-items: center; gap: 0.25rem;">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
                     </svg>
-                    <span>Change Password</span>
+                    <span>Logout</span>
                 </button>
             </div>
         </header>
+
+        <!-- PERSISTENT TAB NAVIGATION BAR -->
+        <div id="app-tabs" class="app-tabs">
+            <button class="tab-btn active" data-tab="tab-daily-ops">Daily Operations</button>
+            <button class="tab-btn" data-tab="tab-capex">Capital Expenditure & Invoices</button>
+            <button class="tab-btn" data-tab="tab-ledger">Investment & Debt</button>
+            <button class="tab-btn hidden" id="tab-btn-admin" data-tab="tab-admin">Admin Panel</button>
+        </div>
 
         <!-- DATABASE CONFIG WARNING BANNER -->
         <section id="db-alert-banner" class="db-alert-banner hidden">
@@ -109,8 +156,517 @@
             </div>
         </section>
 
-        <!-- MAIN LAYOUT -->
-        <main class="dashboard-grid">
+        <!-- MAIN CONTENT ROUTER -->
+        <main class="app-main">
+
+            <!-- TAB 1: DAILY OPERATIONS -->
+            <div id="tab-daily-ops" class="tab-content">
+                <div class="tab-grid-layout" style="grid-template-columns: 1fr 1.6fr; gap: 1.5rem; align-items: start;">
+                    
+                    <!-- LEFT SIDEBAR: WIZARDS & MANAGERS -->
+                    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                        
+                        <!-- Component B: Daily Log Entry Wizard -->
+                        <div class="glass-panel form-card">
+                            <div class="card-header border-bottom">
+                                <div class="header-icon-title">
+                                    <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-secondary);">
+                                        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                                    </svg>
+                                    <h2>Daily Log Entry Wizard</h2>
+                                </div>
+                            </div>
+                            <form id="daily-log-wizard" class="transaction-form" style="padding-top: 1.25rem; display: flex; flex-direction: column; gap: 1.25rem;">
+                                <!-- Date Selection -->
+                                <div class="form-group">
+                                    <label for="wizard-date">Operation Date</label>
+                                    <input type="date" id="wizard-date" required>
+                                </div>
+
+                                <!-- Section B1: Egg Sales -->
+                                <div class="wizard-section-divider">Egg Sales Entry</div>
+                                
+                                <div class="form-group">
+                                    <label for="wizard-shop-select">Select Target Shop</label>
+                                    <select id="wizard-shop-select" required>
+                                        <option value="" disabled selected>Choose a customer shop...</option>
+                                        <!-- Dynamic options -->
+                                    </select>
+                                </div>
+
+                                <div class="form-group-row">
+                                    <div class="form-group flex-1">
+                                        <label for="wizard-eggs-sold">Eggs Sold</label>
+                                        <input type="number" id="wizard-eggs-sold" placeholder="0" min="0" required>
+                                    </div>
+                                    <div class="form-group flex-1">
+                                        <label for="wizard-rate-applied">Price per Egg (₹)</label>
+                                        <input type="number" id="wizard-rate-applied" placeholder="0.00" min="0" step="0.01" required>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="wizard-total-revenue">Calculated Revenue (₹)</label>
+                                    <input type="number" id="wizard-total-revenue" placeholder="0.00" min="0" step="0.01" required readonly style="background: rgba(255,255,255,0.02); color: var(--accent-success); font-weight: 700;">
+                                </div>
+
+                                <!-- Wholesale buyout switch -->
+                                <div class="form-group" style="flex-direction: row; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.01); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: 8px;">
+                                    <input type="checkbox" id="wizard-wholesale-buyout" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="wizard-wholesale-buyout" style="margin: 0; cursor: pointer; display: flex; flex-direction: column;">
+                                        <span style="font-weight: 600; color: #fff;">Wholesale Buy-and-Flip</span>
+                                        <span style="font-size: 0.75rem; color: var(--color-text-muted);">Eggs purchased from wholesaler and sold at cost</span>
+                                    </label>
+                                </div>
+
+                                <!-- Wholesale cost input (hidden by default) -->
+                                <div id="wizard-wholesale-cost-container" class="form-group hidden">
+                                    <label for="wizard-wholesale-cost">Wholesale Cost (₹)</label>
+                                    <input type="number" id="wizard-wholesale-cost" placeholder="0.00" min="0" step="0.01" value="0">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="wizard-sales-notes">Sales Notes</label>
+                                    <input type="text" id="wizard-sales-notes" placeholder="E.g., Special packaging size request, delivery notes">
+                                </div>
+
+                                <!-- Section B2: Quick Opex Log -->
+                                <div class="wizard-section-divider">Operational Expenditure</div>
+
+                                <div class="form-group-row">
+                                    <div class="form-group flex-1">
+                                        <label for="wizard-opex-category">Opex Category</label>
+                                        <select id="wizard-opex-category">
+                                            <option value="" selected>No Expenditure logged...</option>
+                                            <option value="Land Lease">Land Lease</option>
+                                            <option value="House Rent Storage">House Rent Storage</option>
+                                            <option value="Feed">Feed</option>
+                                            <option value="Travel">Travel</option>
+                                            <option value="Miscellaneous">Miscellaneous</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group flex-1">
+                                        <label for="wizard-opex-amount">Opex Amount (₹)</label>
+                                        <input type="number" id="wizard-opex-amount" placeholder="0.00" min="0" step="0.01">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="wizard-opex-desc">Expenditure Description</label>
+                                    <input type="text" id="wizard-opex-desc" placeholder="E.g., Purchased 2 feed sacks, vehicle gas refuel">
+                                </div>
+
+                                <button type="submit" class="btn btn-secondary btn-block animate-shine" style="height: 48px; font-weight: 600;">
+                                    Log Operations Data
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Component A: Shop Manager -->
+                        <div class="glass-panel form-card">
+                            <div class="card-header border-bottom">
+                                <div class="header-icon-title">
+                                    <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-info);">
+                                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                                    </svg>
+                                    <h2>Shop Manager</h2>
+                                </div>
+                            </div>
+                            
+                            <!-- Add/Edit Shop Form -->
+                            <form id="shop-manager-form" class="transaction-form" style="padding-top: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+                                <input type="hidden" id="shop-id-input">
+                                <div class="form-group">
+                                    <label for="shop-name">Shop Name</label>
+                                    <input type="text" id="shop-name" placeholder="E.g., Green Valley Foods" required>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group flex-1">
+                                        <label for="shop-type">Shop Classification</label>
+                                        <select id="shop-type" required>
+                                            <option value="Regular" selected>Regular Customer</option>
+                                            <option value="Temporary">Temporary Customer</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group flex-1">
+                                        <label for="shop-default-rate">Default Egg Price (₹)</label>
+                                        <input type="number" id="shop-default-rate" placeholder="4.50" min="0" step="0.01" required>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="shop-phone">Contact Phone</label>
+                                    <input type="tel" id="shop-phone" placeholder="Optional phone number">
+                                </div>
+                                <div style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
+                                    <button type="submit" id="btn-save-shop" class="btn btn-secondary flex-1" style="height: 38px;">Save Shop</button>
+                                    <button type="button" id="btn-cancel-shop-edit" class="btn btn-primary hidden" style="height: 38px; border-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.02);">Cancel</button>
+                                </div>
+                            </form>
+
+                            <!-- Shop Registry Listing -->
+                            <div style="margin-top: 1.5rem; border-top: 1px dashed var(--border-color); padding-top: 1rem;">
+                                <h3 style="font-size: 0.82rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 0.75rem;">Registered Customers</h3>
+                                <div id="shops-registry-container" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 200px; overflow-y: auto; padding-right: 0.25rem;">
+                                    <!-- Dynamic shop items -->
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- RIGHT MAIN CONTENT: CALENDAR VIEW, STATS & LEDGERS -->
+                    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                        
+                        <!-- PnL Stat Summary row -->
+                        <div class="kpi-container" style="grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                            <!-- Revenue Card -->
+                            <div class="kpi-card glass-panel" style="border-left: 3px solid var(--accent-success); padding: 1rem;">
+                                <span class="kpi-title" style="font-size: 0.72rem;">Monthly Operational Sales</span>
+                                <h3 id="pnl-stat-revenue" class="kpi-value" style="font-size: 1.5rem; color: var(--accent-success);">₹0.00</h3>
+                                <span class="kpi-subtitle" style="font-size: 0.68rem;" id="pnl-stat-eggs">0 eggs sold</span>
+                            </div>
+                            <!-- Opex Card -->
+                            <div class="kpi-card glass-panel" style="border-left: 3px solid var(--accent-danger); padding: 1rem;">
+                                <span class="kpi-title" style="font-size: 0.72rem;">Monthly Operational Opex</span>
+                                <h3 id="pnl-stat-opex" class="kpi-value" style="font-size: 1.5rem; color: var(--accent-danger);">₹0.00</h3>
+                                <span class="kpi-subtitle" style="font-size: 0.68rem;">Land, Feed, Travel & Misc</span>
+                            </div>
+                            <!-- Profit/Loss Card -->
+                            <div class="kpi-card glass-panel" style="border-left: 3px solid var(--accent-primary); padding: 1rem;">
+                                <span class="kpi-title" style="font-size: 0.72rem;">Net Cash Balance (PnL)</span>
+                                <h3 id="pnl-stat-net" class="kpi-value" style="font-size: 1.5rem; color: #fff;">₹0.00</h3>
+                                <span class="kpi-subtitle" style="font-size: 0.68rem;" id="pnl-stat-net-sub">Net surplus/deficit</span>
+                            </div>
+                        </div>
+
+                        <!-- Component C: Operational Calendar View -->
+                        <div class="glass-panel list-card">
+                            <div class="card-header border-bottom" style="justify-content: space-between;">
+                                <div class="header-icon-title">
+                                    <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-warning);">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                                    </svg>
+                                    <h2>Operational Calendar View</h2>
+                                </div>
+                                <div style="display: flex; gap: 0.25rem; align-items: center;">
+                                    <button class="btn btn-primary" id="btn-calendar-prev" style="height: 28px; width: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border-color: rgba(255,255,255,0.08); background: rgba(0,0,0,0.2);">&lt;</button>
+                                    <span id="calendar-month-year" style="font-weight: 600; padding: 0 0.5rem; font-size: 0.85rem; min-width: 100px; text-align: center;">June 2026</span>
+                                    <button class="btn btn-primary" id="btn-calendar-next" style="height: 28px; width: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border-color: rgba(255,255,255,0.08); background: rgba(0,0,0,0.2);">&gt;</button>
+                                </div>
+                            </div>
+                            
+                            <!-- Calendar Grid Container -->
+                            <div style="padding: 1.25rem;">
+                                <!-- Weekday Labels -->
+                                <div class="calendar-grid-weekdays">
+                                    <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                                </div>
+                                <!-- Calendar Days Grid -->
+                                <div id="calendar-days-grid" class="calendar-days-grid">
+                                    <!-- Days populated dynamically by JavaScript -->
+                                </div>
+                                
+                                <!-- Legend -->
+                                <div style="display: flex; justify-content: center; gap: 1rem; margin-top: 1rem; font-size: 0.72rem; color: var(--color-text-muted);">
+                                    <div style="display: flex; align-items: center; gap: 0.25rem;"><span class="legend-dot green"></span>Positive Net Cash</div>
+                                    <div style="display: flex; align-items: center; gap: 0.25rem;"><span class="legend-dot red"></span>Net Outflow / Opex</div>
+                                    <div style="display: flex; align-items: center; gap: 0.25rem;"><span class="legend-dot amber"></span>Zero Balance</div>
+                                    <div style="display: flex; align-items: center; gap: 0.25rem;"><span class="legend-dot missed"></span>Missed Log Entry</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Grid for Sales History & Opex History lists side-by-side -->
+                        <div class="tab-grid-layout" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+                            
+                            <!-- Sales Log History Table -->
+                            <div class="glass-panel list-card flex-grow-card" style="height: auto;">
+                                <div class="card-header border-bottom">
+                                    <div class="header-icon-title">
+                                        <h2 style="font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-success);">Egg Sales Ledger</h2>
+                                    </div>
+                                    <span id="sales-history-count" class="count-badge" style="background: rgba(16,185,129,0.05); color: var(--accent-success); border-color: rgba(16,185,129,0.1);">0 entries</span>
+                                </div>
+                                <div class="table-container scrollable-x" style="max-height: 250px; padding: 0.5rem 0;">
+                                    <table class="ledger-table" style="font-size: 0.78rem;">
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Shop</th>
+                                                <th class="text-right">Eggs</th>
+                                                <th class="text-right">Revenue</th>
+                                                <th style="width: 40px; text-align: right;">Act</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="wizard-sales-table-body">
+                                            <!-- Dynamically populated -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Opex Log History Table -->
+                            <div class="glass-panel list-card flex-grow-card" style="height: auto;">
+                                <div class="card-header border-bottom">
+                                    <div class="header-icon-title">
+                                        <h2 style="font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-danger);">Opex Expenditures</h2>
+                                    </div>
+                                    <span id="opex-history-count" class="count-badge" style="background: rgba(239,68,68,0.05); color: var(--accent-danger); border-color: rgba(239,68,68,0.1);">0 entries</span>
+                                </div>
+                                <div class="table-container scrollable-x" style="max-height: 250px; padding: 0.5rem 0;">
+                                    <table class="ledger-table" style="font-size: 0.78rem;">
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Category</th>
+                                                <th class="text-right">Amount</th>
+                                                <th style="width: 40px; text-align: right;">Act</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="wizard-opex-table-body">
+                                            <!-- Dynamically populated -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+                    
+                </div>
+
+                <!-- Financial Master Reports (PnL & A&L Master) -->
+                <div class="glass-panel" style="margin-top: 1.5rem; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem;">
+                    <!-- Filter Bar -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; flex-wrap: wrap; gap: 1rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-warning);">
+                                <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+                            </svg>
+                            <h2 style="font-family: var(--font-heading); font-size: 1.1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #fff;">Financial Master Reports</h2>
+                        </div>
+                        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                            <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                                <label for="report-start-date" style="font-size: 0.7rem; font-weight: 600; color: var(--color-text-muted);">Start Date</label>
+                                <input type="date" id="report-start-date" style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.35rem 0.5rem; color: #fff; font-size: 0.8rem;">
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                                <label for="report-end-date" style="font-size: 0.7rem; font-weight: 600; color: var(--color-text-muted);">End Date / As on Date</label>
+                                <input type="date" id="report-end-date" style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.35rem 0.5rem; color: #fff; font-size: 0.8rem;">
+                            </div>
+                            <button id="btn-refresh-reports" class="btn btn-primary animate-shine" style="height: 34px; padding: 0 1rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600;">
+                                Apply Filter
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Side-by-side Tables Layout -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1.5rem;">
+                        
+                        <!-- Left Table: PnL Master View -->
+                        <div class="glass-panel" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
+                            <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-success); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
+                                <span>Profit & Loss (P&L) Master View</span>
+                                <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-pnl-range">Date Range</span>
+                            </h3>
+                            <table class="reports-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                                <tbody>
+                                    <tr class="report-row-header" style="font-weight: 700; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.05);"><td colspan="2" style="padding: 0.4rem 0;">Gross Revenues</td></tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Quail Egg Sales Revenue</td>
+                                        <td style="padding: 0.5rem 0; text-align: right; font-weight: 600; color: var(--accent-success);" id="report-gross-rev">₹0.00</td>
+                                    </tr>
+                                    <tr class="report-row-header" style="font-weight: 700; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.05);"><td colspan="2" style="padding: 0.4rem 0; padding-top: 0.8rem;">Operating Expenses (Opex)</td></tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Quail Feed Cost</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-feed">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Travel & Logistics</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-travel">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Land Lease Payments</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-lease">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">House Rent & Storage</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-rent">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Accrued Simple Interest (Tab 3)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right; color: var(--accent-warning);" id="report-opex-interest">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Wholesale Flip Cost (Offset)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-wholesale">₹0.00</td>
+                                    </tr>
+                                    <tr style="border-bottom: 1px dashed var(--border-color);">
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Miscellaneous Operations</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-opex-misc">₹0.00</td>
+                                    </tr>
+                                    <tr style="font-weight: 700; font-size: 0.95rem; border-top: 1.5px solid var(--border-color);">
+                                        <td style="padding: 0.75rem 0; color: #fff;">Net Profit / Loss</td>
+                                        <td style="padding: 0.75rem 0; text-align: right;" id="report-net-profit">₹0.00</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Right Table: Assets & Liabilities Master -->
+                        <div class="glass-panel" style="padding: 1.25rem; border-color: rgba(255,255,255,0.04); background: rgba(0, 0, 0, 0.2);">
+                            <h3 style="font-family: var(--font-heading); font-size: 0.9rem; font-weight: 700; text-transform: uppercase; color: var(--accent-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 0.5rem;">
+                                <span>Assets & Liabilities (A&L) Master</span>
+                                <span style="font-size: 0.7rem; font-weight: 500; color: var(--color-text-muted); text-transform: none;" id="report-al-as-on">As on End Date</span>
+                            </h3>
+                            <table class="reports-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                                <tbody>
+                                    <tr class="report-row-header" style="font-weight: 700; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.05);"><td colspan="2" style="padding: 0.4rem 0;">Assets</td></tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Accumulated Cash Inflows (Balance)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right; font-weight: 600; color: var(--accent-success);" id="report-asset-cash">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Quail Stock Value (Baseline)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-quails">₹50,000.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Egg Inventory Value (Valuation Metric)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-eggs">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Farm Setup & Equipment (Approved Capex)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-equipment">₹0.00</td>
+                                    </tr>
+                                    <tr style="border-bottom: 1px dashed var(--border-color);">
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Miscellaneous Assets (Approved Capex)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-asset-misc">₹0.00</td>
+                                    </tr>
+                                    <tr class="report-row-header" style="font-weight: 700; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.05);"><td colspan="2" style="padding: 0.4rem 0; padding-top: 0.8rem;">Liabilities</td></tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Remaining Principal Outstanding (Tab 3)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right; color: var(--accent-danger);" id="report-liab-principal">₹0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Cumulative Accrued Interest (Tab 3)</td>
+                                        <td style="padding: 0.5rem 0; text-align: right; color: var(--accent-warning);" id="report-liab-interest">₹0.00</td>
+                                    </tr>
+                                    <tr style="border-bottom: 1px dashed var(--border-color);">
+                                        <td style="padding: 0.5rem 0; color: var(--color-text-muted); padding-left: 1rem;">Miscellaneous Liabilities</td>
+                                        <td style="padding: 0.5rem 0; text-align: right;" id="report-liab-misc">₹0.00</td>
+                                    </tr>
+                                    <tr style="font-weight: 700; font-size: 0.95rem; border-top: 1.5px solid var(--border-color);">
+                                        <td style="padding: 0.75rem 0; color: #fff;">Net Balance (Assets - Liabilities)</td>
+                                        <td style="padding: 0.75rem 0; text-align: right;" id="report-al-net">₹0.00</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: CAPITAL EXPENDITURE & INVOICES -->
+            <div id="tab-capex" class="tab-content hidden">
+                <div class="tab-grid-layout">
+                    <!-- Form Panel (Maker Entry) -->
+                    <div class="glass-panel form-card">
+                        <div class="card-header border-bottom">
+                            <div class="header-icon-title">
+                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-info);">
+                                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                                </svg>
+                                <h2>Log Capital Expense</h2>
+                            </div>
+                        </div>
+                        <form id="capex-form" class="transaction-form" style="padding-top: 1.25rem;">
+                            <div class="form-group">
+                                <label for="capex-date">Expense Date</label>
+                                <input type="date" id="capex-date" required>
+                            </div>
+                            <div class="form-group-row">
+                                <div class="form-group flex-1">
+                                    <label for="capex-amount">Amount (₹)</label>
+                                    <input type="number" id="capex-amount" placeholder="0.00" min="0.01" step="0.01" required>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="capex-category">Category</label>
+                                    <select id="capex-category" required>
+                                        <option value="Farm Setup" selected>Farm Setup</option>
+                                        <option value="Equipment">Equipment</option>
+                                        <option value="Storage Office Upkeep">Storage Office Upkeep</option>
+                                        <option value="Travel">Travel</option>
+                                        <option value="Miscellaneous">Miscellaneous</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group" style="flex-direction: row; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.01); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: 8px;">
+                                <input type="checkbox" id="capex-bill-not-present" style="width: 18px; height: 18px; cursor: pointer;">
+                                <label for="capex-bill-not-present" style="margin: 0; cursor: pointer; display: flex; flex-direction: column;">
+                                    <span style="font-weight: 600; color: #fff;">Bill/Invoice Not Present</span>
+                                    <span style="font-size: 0.75rem; color: var(--color-text-muted);">Toggles file upload to optional, makes comments mandatory</span>
+                                </label>
+                            </div>
+                            <div class="form-group" id="capex-file-container">
+                                <label for="capex-file-input" id="capex-file-label">Upload Bill/Invoice (Required)</label>
+                                <input type="file" id="capex-file-input" accept=".pdf,.png,.jpg,.jpeg">
+                            </div>
+                            <div class="form-group">
+                                <label for="capex-maker-comments" id="capex-comments-label">Maker Comments (Optional)</label>
+                                <textarea id="capex-maker-comments" rows="3" placeholder="Provide context, vendor details, or justification..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-secondary btn-block animate-shine">Log Capital Expenditure</button>
+                        </form>
+                    </div>
+                    
+                    <!-- Table Panel (Maker-Checker Action Grid) -->
+                    <div class="glass-panel list-card flex-grow-card" style="height: auto;">
+                        <div class="card-header border-bottom">
+                            <div class="header-icon-title">
+                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                                </svg>
+                                <h2>Capital Expenditure Ledger</h2>
+                            </div>
+                            <span id="capex-count" class="count-badge">0 items</span>
+                        </div>
+                        
+                        <div class="table-container scrollable-x scrollable-y" style="max-height: 480px; padding: 1rem;">
+                            <table class="ledger-table" style="min-width: 800px; font-size: 0.8rem;">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Category</th>
+                                        <th class="text-right">Amount</th>
+                                        <th>Comments / Invoice</th>
+                                        <th>Status</th>
+                                        <th style="width: 80px; text-align: center;">Validation</th>
+                                        <th style="width: 150px; text-align: right;">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="capex-table-body">
+                                    <!-- Dynamic items populated by app.js -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: INVESTMENT & DEBT (ORIGINAL VIEW) -->
+            <div id="tab-ledger" class="tab-content hidden">
+                <div id="tab-ledger-readonly-banner" class="readonly-prompt-banner hidden">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px; flex-shrink: 0; color: var(--accent-warning);">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <span><strong>Read-Only View Mode:</strong> You are logged in as a Business User. Capital calculations, interest agreements, and ledger writes/deletes are protected.</span>
+                </div>
+
+                <div class="dashboard-grid">
             
             <!-- CONTROLS & GLOBAL CONFIG -->
             <section class="grid-span-all controls-card glass-panel">
@@ -177,7 +733,7 @@
                     <div style="border-top: 1px dashed rgba(255,255,255,0.05); margin: 0.25rem 0;"></div>
 
                     <!-- Recalculation Date Controls (Accessible to all) -->
-                    <div class="controls-wrapper" style="gap: 1.5rem; align-items: flex-end;">
+                    <div class="controls-wrapper admin-only-view hidden" hidden style="gap: 1.5rem; align-items: flex-end;">
                         <div class="control-group" style="max-width: 300px;">
                             <label for="calculation-date-input">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -185,10 +741,10 @@
                                 </svg>
                                 Calculation Target Date
                             </label>
-                            <input type="date" id="calculation-date-input">
+                            <input type="date" id="calculation-date-input" hidden>
                         </div>
 
-                        <button id="btn-recalculate" class="btn btn-primary animate-shine" style="height: 48px; flex-grow: 0;">
+                        <button id="btn-recalculate" class="btn btn-primary animate-shine" style="height: 48px; flex-grow: 0;" hidden>
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
                             </svg>
@@ -590,6 +1146,78 @@
                     </div>
                 </div>
             </section>
+                </div>
+            </div>
+
+            <!-- TAB 4: ADMIN USER MANAGEMENT -->
+            <div id="tab-admin" class="tab-content hidden">
+                <div class="tab-grid-layout">
+                    <!-- Form Panel: Create User -->
+                    <div class="glass-panel form-card">
+                        <div class="card-header border-bottom">
+                            <div class="header-icon-title">
+                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-primary);">
+                                    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
+                                </svg>
+                                <h2>Register New User</h2>
+                            </div>
+                        </div>
+                        <form id="admin-create-user-form" class="transaction-form" style="padding-top: 1.25rem;">
+                            <div class="form-group">
+                                <label for="admin-new-username">Username</label>
+                                <input type="text" id="admin-new-username" placeholder="E.g., rohit_operations" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="admin-new-email">Email Address</label>
+                                <input type="email" id="admin-new-email" placeholder="E.g., rohit@example.com" required autocomplete="username">
+                            </div>
+                            <div class="form-group">
+                                <label for="admin-new-password">Password (Min. 6 chars)</label>
+                                <input type="password" id="admin-new-password" placeholder="••••••••" required autocomplete="new-password">
+                            </div>
+                            <div class="form-group">
+                                <label for="admin-new-role">Assign User Role</label>
+                                <select id="admin-new-role" required>
+                                    <option value="Business_User" selected>Business_User (Restricted data-entry only)</option>
+                                    <option value="Admin">Admin (Full write & configuration access)</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block animate-shine" style="margin-top: 0.5rem;">Create Account</button>
+                        </form>
+                    </div>
+                    
+                    <!-- Table Panel: User Management -->
+                    <div class="glass-panel list-card flex-grow-card" style="height: auto;">
+                        <div class="card-header border-bottom">
+                            <div class="header-icon-title">
+                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M17 21v-2a4 4 0 0 0-3-3.87"/><path d="M9 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><circle cx="19" cy="11" r="2"/>
+                                </svg>
+                                <h2>Manage Access Profiles</h2>
+                            </div>
+                            <span id="admin-users-count" class="count-badge">0 users</span>
+                        </div>
+                        
+                        <div class="table-container scrollable-x scrollable-y" style="max-height: 480px; padding: 1rem;">
+                            <div class="users-table-wrapper">
+                                <table class="users-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Username</th>
+                                            <th>Email</th>
+                                            <th>Role</th>
+                                            <th style="width: 150px; text-align: right;">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-users-list">
+                                        <!-- Dynamic items -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
         </main>
 

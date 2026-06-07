@@ -1,14 +1,13 @@
 /* ==========================================================================
-   QUILOO FRONT-END CORE INTERACTION ENGINE
+   QUILOO FRONT-END CORE INTERACTION ENGINE (UPGRADED MULTI-ROLE)
    ========================================================================== */
 
 // Register PWA Service Worker for Offline Caching and Installability
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
             .then(reg => {
                 console.log('🚀 [PWA] Service Worker registered successfully scope:', reg.scope);
-                // Force check for sw.js script updates immediately on page load
                 reg.update();
             })
             .catch(err => console.warn('⚠️ [PWA] Service Worker registration failed:', err));
@@ -19,8 +18,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- STATE VARIABLES ---
     let ledgerChart = null;
-    let adminToken = localStorage.getItem('adminToken') || null;
-    let isAdmin = !!adminToken;
+    let capexEventSource = null;
+    let authToken = localStorage.getItem('authToken') || localStorage.getItem('adminToken') || null;
+    let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
+    
+    // Default active tab: land on Tab 3 for Admin, Tab 1 for Business User
+    let activeTab = currentUser && currentUser.role === 'Admin' ? 'tab-ledger' : 'tab-daily-ops';
+    
     let selectedUploadFile = null;
     let allDocuments = []; // Stores documents for client-side search and category filtering
     let activeFilter = 'All';
@@ -56,7 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const kpiInterest = document.getElementById('kpi-cumulative-interest');
     const kpiLiability = document.getElementById('kpi-total-liability');
 
-    // Transaction Form, Registry & Locks
+    // Transaction Form, Registry & Locks (Tab 3)
     const txForm = document.getElementById('transaction-form');
     const txTypeSelect = document.getElementById('tx-type');
     const txAmountInput = document.getElementById('tx-amount');
@@ -69,39 +73,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const txLoadingIndicator = document.getElementById('tx-loading-indicator');
     const txEmptyState = document.getElementById('tx-empty-state');
 
-    // Ledger Table
+    // Ledger Table (Tab 3)
     const ledgerTableBody = document.getElementById('ledger-table-body');
     const ledgerRowsBadge = document.getElementById('ledger-rows-badge');
     const ledgerEmptyState = document.getElementById('ledger-empty-state');
     const ledgerCardsMobile = document.getElementById('ledger-cards-mobile');
 
-    // Installment & EMI Card
+    // Installment & EMI Card (Tab 3)
     const installmentCard = document.getElementById('installment-estimator-card');
     const instRemainingDays = document.getElementById('installment-remaining-days');
     const instDailyAmount = document.getElementById('inst-daily-amount');
     const instMonthlyEmi = document.getElementById('inst-monthly-emi');
     const instFutureInterest = document.getElementById('inst-future-interest');
     const instTotalGoal = document.getElementById('inst-total-goal');
+    const adminOnlyControls = document.querySelector('.admin-only-view');
 
-    // Admin Action Triggers
-    const btnAdminAccess = document.getElementById('btn-admin-access');
-    const btnChangePassword = document.getElementById('btn-change-password');
-    const adminBtnLabel = document.getElementById('admin-btn-label');
+    // Admin Action Triggers (Legacy Modal Trigger, profile indicators)
+    const userProfileBadge = document.getElementById('user-profile-badge');
+    const userProfileInfo = document.getElementById('user-profile-info');
+    const btnUserLogout = document.getElementById('btn-user-logout');
     const readOnlyBanner = document.getElementById('read-only-banner');
 
     // Modals
-    const modalLogin = document.getElementById('modal-login');
-    const btnLoginClose = document.getElementById('btn-login-close');
-    const formLogin = document.getElementById('form-login');
-    const loginUsernameInput = document.getElementById('login-username');
-    const loginPasswordInput = document.getElementById('login-password');
-    const linkForgotPassword = document.getElementById('link-forgot-password');
-
-    const modalChangePassword = document.getElementById('modal-change-password');
-    const btnChangePassClose = document.getElementById('btn-change-pass-close');
-    const formChangePassword = document.getElementById('form-change-password');
-    const changeNewPasswordInput = document.getElementById('change-new-password');
-
     const modalPreview = document.getElementById('modal-preview');
     const btnPreviewClose = document.getElementById('btn-preview-close');
     const previewTitle = document.getElementById('preview-title');
@@ -130,6 +123,57 @@ document.addEventListener('DOMContentLoaded', () => {
     const docCountBadge = document.getElementById('doc-count-badge');
     const docSearchInput = document.getElementById('doc-search-input');
 
+    // --- TAB 1 DETAILED SELECTIONS ---
+    let shopsList = [];
+    let salesList = [];
+    let opexList = [];
+    let calendarCurrentDate = new Date();
+
+    // Shop Manager elements
+    const shopManagerForm = document.getElementById('shop-manager-form');
+    const shopIdInput = document.getElementById('shop-id-input');
+    const shopName = document.getElementById('shop-name');
+    const shopType = document.getElementById('shop-type');
+    const shopDefaultRate = document.getElementById('shop-default-rate');
+    const shopPhone = document.getElementById('shop-phone');
+    const btnSaveShop = document.getElementById('btn-save-shop');
+    const btnCancelShopEdit = document.getElementById('btn-cancel-shop-edit');
+    const shopsRegistryContainer = document.getElementById('shops-registry-container');
+
+    // Daily Log Wizard elements
+    const dailyLogWizard = document.getElementById('daily-log-wizard');
+    const wizardDate = document.getElementById('wizard-date');
+    const wizardShopSelect = document.getElementById('wizard-shop-select');
+    const wizardEggsSold = document.getElementById('wizard-eggs-sold');
+    const wizardRateApplied = document.getElementById('wizard-rate-applied');
+    const wizardTotalRevenue = document.getElementById('wizard-total-revenue');
+    const wizardWholesaleBuyout = document.getElementById('wizard-wholesale-buyout');
+    const wizardWholesaleCost = document.getElementById('wizard-wholesale-cost');
+    const wizardWholesaleCostContainer = document.getElementById('wizard-wholesale-cost-container');
+    const wizardSalesNotes = document.getElementById('wizard-sales-notes');
+    const wizardOpexCategory = document.getElementById('wizard-opex-category');
+    const wizardOpexAmount = document.getElementById('wizard-opex-amount');
+    const wizardOpexDesc = document.getElementById('wizard-opex-desc');
+
+    // PnL Stats elements
+    const pnlStatRevenue = document.getElementById('pnl-stat-revenue');
+    const pnlStatEggs = document.getElementById('pnl-stat-eggs');
+    const pnlStatOpex = document.getElementById('pnl-stat-opex');
+    const pnlStatNet = document.getElementById('pnl-stat-net');
+    const pnlStatNetSub = document.getElementById('pnl-stat-net-sub');
+
+    // Calendar elements
+    const calendarMonthYear = document.getElementById('calendar-month-year');
+    const calendarDaysGrid = document.getElementById('calendar-days-grid');
+    const btnCalendarPrev = document.getElementById('btn-calendar-prev');
+    const btnCalendarNext = document.getElementById('btn-calendar-next');
+
+    // History Table Bodies
+    const wizardSalesTableBody = document.getElementById('wizard-sales-table-body');
+    const wizardOpexTableBody = document.getElementById('wizard-opex-table-body');
+    const salesHistoryCount = document.getElementById('sales-history-count');
+    const opexHistoryCount = document.getElementById('opex-history-count');
+
     // --- UTILITIES ---
 
     // Format JavaScript Date into standard YYYY-MM-DD local string
@@ -146,6 +190,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const todayStr = formatDateLocal(today);
         targetDateInput.value = todayStr;
         txDateInput.value = todayStr;
+
+        const wizardDateEl = document.getElementById('wizard-date');
+        if (wizardDateEl) wizardDateEl.value = todayStr;
+
+        const capexDate = document.getElementById('capex-date');
+        if (capexDate) capexDate.value = todayStr;
+
+        const reportStartDate = document.getElementById('report-start-date');
+        const reportEndDate = document.getElementById('report-end-date');
+        if (reportStartDate && reportEndDate) {
+            const now = new Date();
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+            reportStartDate.value = formatDateLocal(firstDay);
+            reportEndDate.value = todayStr;
+        }
     }
 
     // Format Currency Safely
@@ -179,7 +238,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 return data;
             } else {
                 const text = await response.text();
-                // Clean up html tags from summary if it is an html response
                 const plainText = text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').substring(0, 120).trim();
                 throw new Error(`Server returned non-JSON response (Status ${response.status}): ${plainText}...`);
             }
@@ -189,80 +247,277 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // --- ADMIN SESSION MANAGEMENT & UI RESTRICTION ---
+    // --- TAB ROUTING ENGINE ---
+    function switchTab(tabId) {
+        activeTab = tabId;
 
-    function updateUIState(newAdminState) {
-        adminToken = localStorage.getItem('adminToken') || null;
-        isAdmin = newAdminState && !!adminToken;
+        // Update active tab buttons layout
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            if (btn.getAttribute('data-tab') === tabId) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
 
-        if (isAdmin) {
-            // Show lock removed, allow edits
-            formAdminLock.classList.add('hidden');
-            docAdminUploader.classList.remove('hidden');
-            docUserNotice.classList.add('hidden');
-            btnSaveSettings.classList.remove('hidden');
-            btnChangePassword.classList.remove('hidden');
+        // Hide/Show tab divisions
+        document.querySelectorAll('.tab-content').forEach(content => {
+            if (content.id === tabId) {
+                content.classList.remove('hidden');
+            } else {
+                content.classList.add('hidden');
+            }
+        });
 
-            // Set inputs active
-            document.querySelectorAll('.admin-only-input').forEach(input => {
-                input.readOnly = false;
-                input.disabled = false;
-                input.style.background = 'rgba(0, 0, 0, 0.25)';
-                input.style.borderStyle = 'solid';
-                input.style.color = '#fff';
-            });
+        // Trigger resource loaders based on active selection
+        if (tabId === 'tab-daily-ops') {
+            loadShopsList();
+            loadEggSalesList();
+            loadOpexList();
+            loadFinancialReports();
+        } else if (tabId === 'tab-capex') {
+            loadCapexInvoices();
+        } else if (tabId === 'tab-ledger') {
+            fetchAndCalculateLedger();
+            loadTransactions();
+            loadDocuments();
+        } else if (tabId === 'tab-admin') {
+            loadAdminUsers();
+        }
+    }
 
-            // Update top action bar buttons
-            adminBtnLabel.innerText = 'Admin Logout';
-            btnAdminAccess.classList.remove('btn-secondary');
-            btnAdminAccess.classList.add('btn-primary');
-            btnAdminAccess.querySelector('svg').innerHTML = `
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 019.9-1"/>
-            `; // Open padlock SVG path
+    // --- SESSION STATE MANAGER ---
+    function updateUIState(loggedIn) {
+        authToken = localStorage.getItem('authToken') || localStorage.getItem('adminToken') || null;
+        currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
+        const hasSession = loggedIn && !!authToken && !!currentUser;
 
-            // Update Read-Only badge state
-            readOnlyBanner.innerText = 'Administrator View';
-            readOnlyBanner.style.background = 'rgba(16, 185, 129, 0.08)';
-            readOnlyBanner.style.color = 'var(--accent-success)';
-            readOnlyBanner.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+        const loginScreen = document.getElementById('login-screen');
+        const appContainer = document.getElementById('app-container');
+        const tabBtnAdmin = document.getElementById('tab-btn-admin');
+        const tabLedgerReadonlyBanner = document.getElementById('tab-ledger-readonly-banner');
+
+        if (hasSession) {
+            loginScreen.classList.add('hidden');
+            appContainer.classList.remove('hidden');
+
+            userProfileInfo.innerText = `${currentUser.username} (${currentUser.role === 'Admin' ? 'Admin' : 'User'})`;
+            userProfileBadge.classList.remove('hidden');
+
+            // Apply global visual permission modifications
+            if (currentUser.role === 'Admin') {
+                tabBtnAdmin.classList.remove('hidden');
+                tabLedgerReadonlyBanner.classList.add('hidden');
+
+                // Unlock forms and configurations on Tab 3
+                formAdminLock.classList.add('hidden');
+                docAdminUploader.classList.remove('hidden');
+                docUserNotice.classList.add('hidden');
+                btnSaveSettings.classList.remove('hidden');
+
+                if (adminOnlyControls) {
+                    adminOnlyControls.classList.remove('hidden');
+                    adminOnlyControls.hidden = false;
+                    adminOnlyControls.style.display = 'flex';
+                }
+                targetDateInput.hidden = false;
+                targetDateInput.disabled = false;
+                btnRecalculate.hidden = false;
+                btnRecalculate.disabled = false;
+
+                document.querySelectorAll('.admin-only-input').forEach(input => {
+                    input.readOnly = false;
+                    input.disabled = false;
+                    input.style.background = 'rgba(0, 0, 0, 0.25)';
+                    input.style.borderStyle = 'solid';
+                    input.style.color = '#fff';
+                });
+
+                readOnlyBanner.innerText = 'Administrator View';
+                readOnlyBanner.style.background = 'rgba(16, 185, 129, 0.08)';
+                readOnlyBanner.style.color = 'var(--accent-success)';
+                readOnlyBanner.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+            } else {
+                // Restricted permissions for Business_User role
+                tabBtnAdmin.classList.add('hidden');
+                tabLedgerReadonlyBanner.classList.remove('hidden');
+
+                // Lock Tab 3 forms, deletes and document mutations
+                formAdminLock.classList.remove('hidden');
+                docAdminUploader.classList.add('hidden');
+                docUserNotice.classList.remove('hidden');
+                btnSaveSettings.classList.add('hidden');
+
+                if (adminOnlyControls) {
+                    adminOnlyControls.classList.add('hidden');
+                    adminOnlyControls.hidden = true;
+                    adminOnlyControls.style.display = 'none';
+                }
+                targetDateInput.hidden = true;
+                targetDateInput.disabled = true;
+                btnRecalculate.hidden = true;
+                btnRecalculate.disabled = true;
+
+                clearSelectedUploadFile();
+
+                document.querySelectorAll('.admin-only-input').forEach(input => {
+                    input.readOnly = true;
+                    input.disabled = true;
+                    input.style.background = 'rgba(255,255,255,0.02)';
+                    input.style.borderStyle = 'dashed';
+                    input.style.color = 'var(--color-text-muted)';
+                });
+
+                readOnlyBanner.innerText = 'User View (Read-Only)';
+                readOnlyBanner.style.background = 'rgba(99, 102, 241, 0.05)';
+                readOnlyBanner.style.color = 'var(--color-text-muted)';
+                readOnlyBanner.style.borderColor = 'rgba(99, 102, 241, 0.1)';
+            }
+
+            // Setup SSE stream for updates
+            setupCapexSseStream();
+
+            // Sync tab switching
+            switchTab(activeTab);
         } else {
-            // Lockdown edit capabilities
-            formAdminLock.classList.remove('hidden');
-            docAdminUploader.classList.add('hidden');
-            docUserNotice.classList.remove('hidden');
-            btnSaveSettings.classList.add('hidden');
-            btnChangePassword.classList.add('hidden');
+            loginScreen.classList.remove('hidden');
+            appContainer.classList.add('hidden');
+            userProfileBadge.classList.add('hidden');
+            tabBtnAdmin.classList.add('hidden');
 
-            // Reset any active selection
-            clearSelectedUploadFile();
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('currentUser');
 
-            // Force read-only configurations
-            document.querySelectorAll('.admin-only-input').forEach(input => {
-                input.readOnly = true;
-                input.disabled = true;
-                input.style.background = 'rgba(255,255,255,0.02)';
-                input.style.borderStyle = 'dashed';
-                input.style.color = 'var(--color-text-muted)';
-            });
+            // Close SSE stream on logout
+            if (capexEventSource) {
+                capexEventSource.close();
+                capexEventSource = null;
+            }
+        }
+    }
 
-            // Update top action bar buttons
-            adminBtnLabel.innerText = 'Admin Access';
-            btnAdminAccess.classList.remove('btn-primary');
-            btnAdminAccess.classList.add('btn-secondary');
-            btnAdminAccess.querySelector('svg').innerHTML = `
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-            `; // Closed padlock SVG path
+    // --- SSE CLIENT SYNCHRONIZATION ---
+    function setupCapexSseStream() {
+        if (capexEventSource) {
+            capexEventSource.close();
+            capexEventSource = null;
+        }
+        if (!authToken) return;
 
-            // Update Read-Only badge state
-            readOnlyBanner.innerText = 'User View (Read-Only)';
-            readOnlyBanner.style.background = 'rgba(99, 102, 241, 0.05)';
-            readOnlyBanner.style.color = 'var(--color-text-muted)';
-            readOnlyBanner.style.borderColor = 'rgba(99, 102, 241, 0.1)';
+        console.log('📡 Subscribing to live Capex updates SSE stream...');
+        // Fallback for mock token, do not open real SSE if it's the offline demo token
+        if (authToken === 'mock-admin-token' || authToken === 'mock-user-token') {
+            console.log('💡 Demo Mode token: SSE stream connection bypassed.');
+            return;
         }
 
-        // Reload data to reflect change-state (especially delete triggers)
-        loadTransactions();
-        loadDocuments();
+        capexEventSource = new EventSource('/api/capex-ledger/stream');
+        
+        capexEventSource.addEventListener('message', (e) => {
+            try {
+                const payload = JSON.parse(e.data);
+                console.log('🔔 [SSE] Received capex change notification:', payload);
+                
+                // Highlight row or reload dynamically
+                if (activeTab === 'tab-capex') {
+                    loadCapexInvoices();
+                }
+                // Recalculate financial reports if Daily Ops is open
+                if (activeTab === 'tab-daily-ops') {
+                    loadFinancialReports();
+                }
+            } catch (err) {
+                console.error('Error handling SSE message payload:', err);
+            }
+        });
+
+        capexEventSource.addEventListener('error', (err) => {
+            console.warn('⚠️ SSE stream connection failed, server may be restarting.', err);
+        });
+    }
+
+    // --- FINANCIAL REPORTS Synthesis Loader ---
+    async function loadFinancialReports() {
+        const startDateEl = document.getElementById('report-start-date');
+        const endDateEl = document.getElementById('report-end-date');
+
+        if (!startDateEl || !endDateEl) return;
+
+        const startDate = startDateEl.value;
+        const endDate = endDateEl.value;
+
+        if (!startDate || !endDate) return;
+
+        const pnlRangeLabel = document.getElementById('report-pnl-range');
+        const alAsOnLabel = document.getElementById('report-al-as-on');
+        
+        if (pnlRangeLabel) pnlRangeLabel.textContent = `${startDate} to ${endDate}`;
+        if (alAsOnLabel) alAsOnLabel.textContent = `As on ${endDate}`;
+
+        try {
+            const data = await safeFetchJson(`/api/reports/financials?startDate=${startDate}&endDate=${endDate}`, {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+
+            if (data.success) {
+                const pnl = data.pnl;
+                const al = data.assetsLiabilities;
+
+                // Update Profit & Loss Table values
+                document.getElementById('report-gross-rev').textContent = formatMoney(pnl.grossRevenue);
+                document.getElementById('report-opex-feed').textContent = formatMoney(pnl.feed);
+                document.getElementById('report-opex-travel').textContent = formatMoney(pnl.travel);
+                document.getElementById('report-opex-lease').textContent = formatMoney(pnl.lease);
+                document.getElementById('report-opex-rent').textContent = formatMoney(pnl.rent);
+                document.getElementById('report-opex-interest').textContent = formatMoney(pnl.interestAccrued);
+                document.getElementById('report-opex-wholesale').textContent = formatMoney(pnl.wholesaleFlipsCost);
+                document.getElementById('report-opex-misc').textContent = formatMoney(pnl.misc);
+
+                const netProfitEl = document.getElementById('report-net-profit');
+                netProfitEl.textContent = formatMoney(pnl.netProfit);
+                if (pnl.netProfit > 0) {
+                    netProfitEl.style.color = 'var(--accent-success)';
+                    netProfitEl.style.fontWeight = 'bold';
+                } else if (pnl.netProfit < 0) {
+                    netProfitEl.style.color = 'var(--accent-danger)';
+                    netProfitEl.style.fontWeight = 'bold';
+                } else {
+                    netProfitEl.style.color = '#fff';
+                    netProfitEl.style.fontWeight = 'normal';
+                }
+
+                // Update Assets & Liabilities Table values
+                document.getElementById('report-asset-cash').textContent = formatMoney(al.cashBalance);
+                document.getElementById('report-asset-quails').textContent = formatMoney(al.quailStock);
+                document.getElementById('report-asset-eggs').textContent = formatMoney(al.eggInventory);
+                document.getElementById('report-asset-equipment').textContent = formatMoney(al.equipmentAssets);
+                document.getElementById('report-asset-misc').textContent = formatMoney(al.miscAssets);
+
+                document.getElementById('report-liab-principal').textContent = formatMoney(al.remainingPrincipal);
+                document.getElementById('report-liab-interest').textContent = formatMoney(al.accruedInterest);
+                document.getElementById('report-liab-misc').textContent = formatMoney(al.miscLiabilities);
+
+                // Net balance sheet math: (Assets) - (Liabilities)
+                const netAl = (al.cashBalance + al.quailStock + al.eggInventory + al.equipmentAssets + al.miscAssets) - 
+                              (al.remainingPrincipal + al.accruedInterest + al.miscLiabilities);
+
+                const netAlEl = document.getElementById('report-al-net');
+                netAlEl.textContent = formatMoney(netAl);
+                if (netAl > 0) {
+                    netAlEl.style.color = 'var(--accent-success)';
+                    netAlEl.style.fontWeight = 'bold';
+                } else if (netAl < 0) {
+                    netAlEl.style.color = 'var(--accent-danger)';
+                    netAlEl.style.fontWeight = 'bold';
+                } else {
+                    netAlEl.style.color = '#fff';
+                    netAlEl.style.fontWeight = 'normal';
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load financial reports:', err);
+        }
     }
 
     // --- API SERVICE CALLS ---
@@ -284,8 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         dbAlertBanner.classList.remove('hidden');
 
                         dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Tables Missing';
-                        
-                        const missingDetail = status.errorMessage || 'transactions, admin_config, documents';
+                        const missingDetail = status.errorMessage || 'transactions, admin_config, documents, profiles, daily_operations, capex_invoices';
                         dbAlertBanner.querySelector('p').innerHTML = `Connected to your Supabase Cloud project successfully, but some required database tables (<strong>${missingDetail}</strong>) were not found in your schema cache. We have temporarily activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all ledger math immediately!`;
 
                         const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
@@ -326,7 +580,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // 2. Load Agreement Details Configurations
     async function loadAdminConfig() {
         try {
-            const data = await safeFetchJson('/api/admin/config');
+            const data = await safeFetchJson('/api/admin/config', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
             if (data.config) {
                 const conf = data.config;
                 agreementStartInput.value = conf.agreement_start_date ? formatDateLocal(new Date(conf.agreement_start_date)) : '';
@@ -338,10 +594,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 3. Save Agreement Configurations
+    // 3. Save Agreement Configurations (Admin Only)
     async function saveAdminConfig() {
-        adminToken = localStorage.getItem('adminToken') || null;
-        if (!isAdmin || !adminToken) {
+        if (!currentUser || currentUser.role !== 'Admin') {
             alert('Operation rejected. You must be authenticated as an administrator.');
             return;
         }
@@ -355,7 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${adminToken}`
+                    'Authorization': `Bearer ${authToken}`
                 },
                 body: JSON.stringify({ start_date, end_date, interest_rate })
             });
@@ -368,14 +623,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 4. Load Transaction Listings
+    // 4. Load Transaction Listings (Tab 3)
     async function loadTransactions() {
         txLoadingIndicator.classList.remove('hidden');
         txEmptyState.classList.add('hidden');
         txList.innerHTML = '';
 
         try {
-            const data = await safeFetchJson('/api/transactions');
+            const data = await safeFetchJson('/api/transactions', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
             txLoadingIndicator.classList.add('hidden');
 
             if (data.transactions && data.transactions.length > 0) {
@@ -392,6 +649,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     li.className = 'tx-item';
                     li.setAttribute('data-id', tx.id);
 
+                    const canDelete = currentUser && currentUser.role === 'Admin';
+
                     li.innerHTML = `
                         <div class="tx-details">
                             <div class="tx-info-row">
@@ -406,7 +665,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="tx-amount ${tx.type}">
                                 ${sign}${formatMoney(tx.amount)}
                             </span>
-                            ${isAdmin ? `
+                            ${canDelete ? `
                             <button class="btn-delete-tx" data-id="${tx.id}" title="Delete Transaction">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
@@ -416,7 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     `;
 
-                    if (isAdmin) {
+                    if (canDelete) {
                         li.querySelector('.btn-delete-tx').addEventListener('click', async (e) => {
                             const id = e.currentTarget.getAttribute('data-id');
                             await deleteTransaction(id);
@@ -437,10 +696,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 5. Delete a Transaction
+    // 5. Delete a Transaction (Admin Only)
     async function deleteTransaction(id) {
-        adminToken = localStorage.getItem('adminToken') || null;
-        if (!isAdmin || !adminToken) {
+        if (!currentUser || currentUser.role !== 'Admin') {
             alert('Access denied. Administrator session is required.');
             return;
         }
@@ -452,9 +710,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/transactions/${id}`, {
                 method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${adminToken}`
-                }
+                headers: { 'Authorization': `Bearer ${authToken}` }
             });
 
             await loadTransactions();
@@ -465,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 6. Fetch Ledger Calculations
+    // 6. Fetch Ledger Calculations (Tab 3)
     async function fetchAndCalculateLedger() {
         ledgerTableBody.innerHTML = `
             <tr>
@@ -485,7 +741,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const url = `/api/ledger?interestRate=${interestVal}&currentDate=${targetDateVal}&agreementEndDate=${agreementDateVal}`;
 
         try {
-            const data = await safeFetchJson(url);
+            const data = await safeFetchJson(url, {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
 
             updateKpis(data.summary);
             updateInstallmentCard(data.summary.installmentEstimation);
@@ -495,7 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Failed to generate calculations:', err);
             ledgerTableBody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="text-right" style="text-align: center; color: var(--accent-danger); padding: 2rem;">
+                    <td colspan="5" style="text-align: center; color: var(--accent-danger); padding: 2rem;">
                         <strong>Calculation Error:</strong> ${err.message || 'Failed to process interest mathematical loop.'}
                     </td>
                 </tr>
@@ -503,14 +761,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 7. Load Uploaded Documents Vault
+    // 7. Load Uploaded Documents Vault (Tab 3 Footer)
     async function loadDocuments() {
         docLoading.classList.remove('hidden');
         docEmptyState.classList.add('hidden');
         docGrid.innerHTML = '';
 
         try {
-            const data = await safeFetchJson('/api/documents');
+            const data = await safeFetchJson('/api/documents', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
             docLoading.classList.add('hidden');
 
             if (data.documents) {
@@ -560,6 +820,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const div = document.createElement('div');
             div.className = `doc-card ${fileClass}`;
+
+            const canDelete = currentUser && currentUser.role === 'Admin';
+
             div.innerHTML = `
                 <div class="doc-icon-title">
                     <div class="doc-icon-wrapper">
@@ -590,7 +853,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                         </svg>
                     </a>
-                    ${isAdmin ? `
+                    ${canDelete ? `
                     <button class="btn-doc-delete" data-id="${doc.id}" title="Remove Document">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 15px; height: 15px;">
                             <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -600,7 +863,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `;
 
-            // Attach preview button logic
             div.querySelector('.btn-doc-preview').addEventListener('click', (e) => {
                 const btn = e.currentTarget;
                 const url = btn.getAttribute('data-url');
@@ -608,7 +870,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 openPreviewModal(url, name);
             });
 
-            if (isAdmin) {
+            if (canDelete) {
                 div.querySelector('.btn-doc-delete').addEventListener('click', async (e) => {
                     const id = e.currentTarget.getAttribute('data-id');
                     await deleteDocument(id);
@@ -647,10 +909,9 @@ document.addEventListener('DOMContentLoaded', () => {
         previewDownloadLink.href = '#';
     }
 
-    // 10. Upload File
+    // 10. Upload File (Admin Only)
     async function uploadDocument(file, category) {
-        adminToken = localStorage.getItem('adminToken') || null;
-        if (!isAdmin || !adminToken) return;
+        if (!currentUser || currentUser.role !== 'Admin') return;
 
         uploadProgressContainer.classList.remove('hidden');
         uploadProgressBar.style.width = '20%';
@@ -667,7 +928,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${adminToken}`
+                    'Authorization': `Bearer ${authToken}`
                 },
                 body: JSON.stringify({
                     filename: file.name,
@@ -694,10 +955,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 11. Delete Document
+    // 11. Delete Document (Admin Only)
     async function deleteDocument(id) {
-        adminToken = localStorage.getItem('adminToken') || null;
-        if (!isAdmin || !adminToken) return;
+        if (!currentUser || currentUser.role !== 'Admin') return;
 
         if (!confirm('Are you sure you want to delete this business document? This action is irreversible.')) {
             return;
@@ -706,9 +966,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/documents/${id}`, {
                 method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${adminToken}`
-                }
+                headers: { 'Authorization': `Bearer ${authToken}` }
             });
 
             await loadDocuments();
@@ -736,6 +994,645 @@ document.addEventListener('DOMContentLoaded', () => {
         docFileInput.value = '';
         uploaderDropzoneView.classList.remove('hidden');
         uploaderSelectedView.classList.add('hidden');
+    }
+
+    // --- TAB 1: UPGRADED DAILY OPERATIONS ENGINE ---
+
+    // 1. Load Shops List
+    async function loadShopsList() {
+        try {
+            const data = await safeFetchJson('/api/shops', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            shopsList = data.shops || [];
+            renderShops();
+            updateWizardShopsDropdown();
+        } catch (err) {
+            console.error('Failed to load shops:', err);
+        }
+    }
+
+    // Render registered shops list in Shop Manager
+    function renderShops() {
+        shopsRegistryContainer.innerHTML = '';
+        if (shopsList.length === 0) {
+            shopsRegistryContainer.innerHTML = `<p style="font-size: 0.75rem; color: var(--color-text-muted); text-align: center; padding: 1rem 0;">No shops registered yet. Use form above.</p>`;
+            return;
+        }
+
+        shopsList.forEach(shop => {
+            const card = document.createElement('div');
+            card.className = 'shop-item-card';
+            
+            const canDelete = currentUser && currentUser.role === 'Admin';
+            const isOwner = shop.user_id === (currentUser ? currentUser.id : null);
+            const showDelete = canDelete || isOwner;
+
+            card.innerHTML = `
+                <div class="shop-item-info">
+                    <span class="shop-item-name">${shop.name}</span>
+                    <div class="shop-item-details">
+                        <span class="shop-type-tag ${shop.type.toLowerCase()}">${shop.type}</span>
+                        <span>₹${parseFloat(shop.custom_egg_rate).toFixed(2)}/egg</span>
+                        ${shop.phone ? `<span>📞 ${shop.phone}</span>` : ''}
+                    </div>
+                </div>
+                <div class="shop-item-actions">
+                    <button class="btn-inline-action btn-edit-shop" data-id="${shop.id}" title="Edit Shop Details">✏️</button>
+                    ${showDelete ? `
+                    <button class="btn-inline-action delete btn-delete-shop" data-id="${shop.id}" title="Remove Shop">🗑️</button>
+                    ` : ''}
+                </div>
+            `;
+
+            card.querySelector('.btn-edit-shop').addEventListener('click', () => editShop(shop));
+            if (showDelete) {
+                card.querySelector('.btn-delete-shop').addEventListener('click', () => deleteShop(shop.id, shop.name));
+            }
+
+            shopsRegistryContainer.appendChild(card);
+        });
+    }
+
+    // Populate dropdown inside Daily Wizard
+    function updateWizardShopsDropdown() {
+        // Keep the default first option
+        const currentSelectedVal = wizardShopSelect.value;
+        wizardShopSelect.innerHTML = `<option value="" disabled>Choose a customer shop...</option>`;
+        
+        shopsList.forEach(shop => {
+            const opt = document.createElement('option');
+            opt.value = shop.id;
+            opt.textContent = `${shop.name} (${shop.type} - ₹${parseFloat(shop.custom_egg_rate).toFixed(2)}/egg)`;
+            wizardShopSelect.appendChild(opt);
+        });
+
+        // Maintain selection if possible
+        if (currentSelectedVal && shopsList.some(s => s.id === parseInt(currentSelectedVal))) {
+            wizardShopSelect.value = currentSelectedVal;
+        } else {
+            wizardShopSelect.value = '';
+        }
+    }
+
+    // Enter Shop Edit Mode
+    function editShop(shop) {
+        shopIdInput.value = shop.id;
+        shopName.value = shop.name;
+        shopType.value = shop.type;
+        shopDefaultRate.value = shop.custom_egg_rate;
+        shopPhone.value = shop.phone || '';
+        
+        btnSaveShop.textContent = 'Update Shop';
+        btnCancelShopEdit.classList.remove('hidden');
+    }
+
+    // Cancel Shop Edit Mode
+    function cancelShopEdit() {
+        shopIdInput.value = '';
+        shopName.value = '';
+        shopType.value = 'Regular';
+        shopDefaultRate.value = '';
+        shopPhone.value = '';
+        
+        btnSaveShop.textContent = 'Save Shop';
+        btnCancelShopEdit.classList.add('hidden');
+    }
+
+    // Delete Shop
+    async function deleteShop(id, name) {
+        if (!confirm(`Are you sure you want to delete shop "${name}"? This will delete all associated sales history.`)) {
+            return;
+        }
+        try {
+            await safeFetchJson(`/api/shops/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            loadShopsList();
+            loadEggSalesList(); // Reload sales since deletion cascades
+            loadFinancialReports();
+        } catch (err) {
+            alert('Failed to delete shop: ' + err.message);
+        }
+    }
+
+    // 2. Load Sales List
+    async function loadEggSalesList() {
+        try {
+            const data = await safeFetchJson('/api/daily-egg-sales', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            salesList = data.daily_egg_sales || [];
+            renderEggSalesTable();
+            renderCalendarGrid();
+            updatePnLStats();
+        } catch (err) {
+            console.error('Failed to load egg sales:', err);
+        }
+    }
+
+    // Render Egg Sales detailed table
+    function renderEggSalesTable() {
+        wizardSalesTableBody.innerHTML = '';
+        salesHistoryCount.innerText = `${salesList.length} entry${salesList.length === 1 ? '' : 's'}`;
+
+        if (salesList.length === 0) {
+            wizardSalesTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--color-text-muted); padding: 1.5rem 0;">No sales logged.</td></tr>`;
+            return;
+        }
+
+        // Sort descending by date
+        const sorted = [...salesList].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        sorted.forEach(sale => {
+            const tr = document.createElement('tr');
+            
+            // Find shop name
+            const shop = shopsList.find(s => s.id === sale.shop_id);
+            const shopNameStr = shop ? shop.name : 'Unknown Shop';
+
+            const canDelete = currentUser && currentUser.role === 'Admin';
+            const isOwner = sale.user_id === (currentUser ? currentUser.id : null);
+            const showDelete = canDelete || isOwner;
+
+            tr.innerHTML = `
+                <td><strong>${formatDateLocal(new Date(sale.date))}</strong></td>
+                <td><span title="${shopNameStr}">${shopNameStr}</span></td>
+                <td class="text-right">${sale.eggs_sold}</td>
+                <td class="text-right" style="color: var(--accent-success); font-weight: 600;">₹${parseFloat(sale.total_revenue).toFixed(2)}</td>
+                <td style="text-align: right;">
+                    ${showDelete ? `
+                    <button class="btn-inline-action delete btn-delete-sale" data-id="${sale.id}">🗑️</button>
+                    ` : '<span style="font-size:0.6rem; color:var(--color-text-muted);">Locked</span>'}
+                </td>
+            `;
+
+            if (showDelete) {
+                tr.querySelector('.btn-delete-sale').addEventListener('click', async () => {
+                    if (confirm('Delete this egg sales record?')) {
+                        try {
+                            await safeFetchJson(`/api/daily-egg-sales/${sale.id}`, {
+                                method: 'DELETE',
+                                headers: { 'Authorization': `Bearer ${authToken}` }
+                            });
+                            loadEggSalesList();
+                            loadFinancialReports();
+                        } catch (err) {
+                            alert('Failed to delete sale record: ' + err.message);
+                        }
+                    }
+                });
+            }
+
+            wizardSalesTableBody.appendChild(tr);
+        });
+    }
+
+    // 3. Load Opex List
+    async function loadOpexList() {
+        try {
+            const data = await safeFetchJson('/api/daily-opex', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            opexList = data.daily_opex || [];
+            renderOpexTable();
+            renderCalendarGrid();
+            updatePnLStats();
+        } catch (err) {
+            console.error('Failed to load opex list:', err);
+        }
+    }
+
+    // Render Opex detailed table
+    function renderOpexTable() {
+        wizardOpexTableBody.innerHTML = '';
+        opexHistoryCount.innerText = `${opexList.length} entry${opexList.length === 1 ? '' : 's'}`;
+
+        if (opexList.length === 0) {
+            wizardOpexTableBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--color-text-muted); padding: 1.5rem 0;">No opex logged.</td></tr>`;
+            return;
+        }
+
+        // Sort descending by date
+        const sorted = [...opexList].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        sorted.forEach(op => {
+            const tr = document.createElement('tr');
+            const canDelete = currentUser && currentUser.role === 'Admin';
+            const isOwner = op.user_id === (currentUser ? currentUser.id : null);
+            const showDelete = canDelete || isOwner;
+
+            tr.innerHTML = `
+                <td><strong>${formatDateLocal(new Date(op.date))}</strong></td>
+                <td><span class="user-badge business_user" style="font-size: 0.65rem; padding: 1px 4px; text-transform: uppercase;">${op.category}</span></td>
+                <td class="text-right" style="color: var(--accent-danger); font-weight: 600;">₹${parseFloat(op.amount).toFixed(2)}</td>
+                <td style="text-align: right;">
+                    ${showDelete ? `
+                    <button class="btn-inline-action delete btn-delete-opex" data-id="${op.id}">🗑️</button>
+                    ` : '<span style="font-size:0.6rem; color:var(--color-text-muted);">Locked</span>'}
+                </td>
+            `;
+
+            if (showDelete) {
+                tr.querySelector('.btn-delete-opex').addEventListener('click', async () => {
+                    if (confirm('Delete this expenditure record?')) {
+                        try {
+                            await safeFetchJson(`/api/daily-opex/${op.id}`, {
+                                method: 'DELETE',
+                                headers: { 'Authorization': `Bearer ${authToken}` }
+                            });
+                            loadOpexList();
+                            loadFinancialReports();
+                        } catch (err) {
+                            alert('Failed to delete opex record: ' + err.message);
+                        }
+                    }
+                });
+            }
+
+            wizardOpexTableBody.appendChild(tr);
+        });
+    }
+
+    // 4. Update Stats & KPI cards (Tab 1 Top Row)
+    function updatePnLStats() {
+        const year = calendarCurrentDate.getFullYear();
+        const month = calendarCurrentDate.getMonth(); // 0-11
+
+        // Filter sales and opex for target month
+        const monthSales = salesList.filter(s => {
+            const d = new Date(s.date);
+            return d.getFullYear() === year && d.getMonth() === month;
+        });
+
+        const monthOpex = opexList.filter(o => {
+            const d = new Date(o.date);
+            return d.getFullYear() === year && d.getMonth() === month;
+        });
+
+        // Compute sums
+        let totalRev = 0;
+        let totalEggs = 0;
+        let totalOpexAmt = 0;
+
+        monthSales.forEach(s => {
+            totalRev += parseFloat(s.total_revenue);
+            totalEggs += parseInt(s.eggs_sold);
+        });
+
+        monthOpex.forEach(o => {
+            totalOpexAmt += parseFloat(o.amount);
+        });
+
+        const netBalance = totalRev - totalOpexAmt;
+
+        // Render values
+        pnlStatRevenue.innerText = formatMoney(totalRev);
+        pnlStatEggs.innerText = `${totalEggs.toLocaleString()} quail eggs sold`;
+        pnlStatOpex.innerText = formatMoney(totalOpexAmt);
+        pnlStatNet.innerText = formatMoney(netBalance);
+        
+        pnlStatNet.className = 'kpi-value';
+        if (netBalance > 0) {
+            pnlStatNet.style.color = 'var(--accent-success)';
+            pnlStatNetSub.innerText = 'Surplus net cash inflow';
+            pnlStatNetSub.style.color = 'var(--accent-success)';
+        } else if (netBalance < 0) {
+            pnlStatNet.style.color = 'var(--accent-danger)';
+            pnlStatNetSub.innerText = 'Deficit net cash outflow';
+            pnlStatNetSub.style.color = 'var(--accent-danger)';
+        } else {
+            pnlStatNet.style.color = '#fff';
+            pnlStatNetSub.innerText = 'Zero net cash balance';
+            pnlStatNetSub.style.color = 'var(--color-text-muted)';
+        }
+    }
+
+    // 5. Render Operational Calendar Grid
+    function renderCalendarGrid() {
+        calendarDaysGrid.innerHTML = '';
+
+        const year = calendarCurrentDate.getFullYear();
+        const month = calendarCurrentDate.getMonth();
+
+        // Update Header Label
+        const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        calendarMonthYear.innerText = `${monthNames[month]} ${year}`;
+
+        // Get details of month
+        const firstDayIndex = new Date(year, month, 1).getDay(); // 0 (Sun) to 6 (Sat)
+        const totalDays = new Date(year, month + 1, 0).getDate(); // e.g., 30 or 31
+
+        // 5a. Render empty prefix spaces
+        for (let i = 0; i < firstDayIndex; i++) {
+            const space = document.createElement('div');
+            space.className = 'calendar-day empty';
+            calendarDaysGrid.appendChild(space);
+        }
+
+        // 5b. Render days of the month
+        for (let day = 1; day <= totalDays; day++) {
+            const dayBox = document.createElement('div');
+            dayBox.className = 'calendar-day';
+            
+            // Format target date YYYY-MM-DD
+            const mStr = String(month + 1).padStart(2, '0');
+            const dStr = String(day).padStart(2, '0');
+            const dateStr = `${year}-${mStr}-${dStr}`;
+
+            // Check sales and opex logs for this specific date string
+            const daySales = salesList.filter(s => formatDateLocal(new Date(s.date)) === dateStr);
+            const dayOpex = opexList.filter(o => formatDateLocal(new Date(o.date)) === dateStr);
+
+            let dayRevenue = 0;
+            let dayOpexAmt = 0;
+
+            daySales.forEach(s => dayRevenue += parseFloat(s.total_revenue));
+            dayOpex.forEach(o => dayOpexAmt += parseFloat(o.amount));
+
+            const netCashFlow = dayRevenue - dayOpexAmt;
+
+            // Apply style classes
+            if (daySales.length === 0 && dayOpex.length === 0) {
+                dayBox.classList.add('missed');
+                dayBox.innerHTML = `
+                    <span class="day-number">${day}</span>
+                    <span class="day-amount" style="color: var(--color-text-muted); font-size: 0.55rem;">Missed</span>
+                `;
+            } else {
+                if (netCashFlow > 0) {
+                    dayBox.classList.add('green');
+                    dayBox.innerHTML = `
+                        <span class="day-number">${day}</span>
+                        <span class="day-amount">+₹${netCashFlow.toFixed(0)}</span>
+                    `;
+                } else if (netCashFlow < 0) {
+                    dayBox.classList.add('red');
+                    dayBox.innerHTML = `
+                        <span class="day-number">${day}</span>
+                        <span class="day-amount">-₹${Math.abs(netCashFlow).toFixed(0)}</span>
+                    `;
+                } else {
+                    dayBox.classList.add('amber');
+                    dayBox.innerHTML = `
+                        <span class="day-number">${day}</span>
+                        <span class="day-amount">₹0</span>
+                    `;
+                }
+            }
+
+            // Click listener: auto-select day for entry logging
+            dayBox.addEventListener('click', () => {
+                wizardDate.value = dateStr;
+                wizardDate.classList.add('highlight-flash');
+                setTimeout(() => wizardDate.classList.remove('highlight-flash'), 1000);
+            });
+
+            calendarDaysGrid.appendChild(dayBox);
+        }
+    }
+
+    // --- TAB 2: CAPITAL EXPENDITURES ENGINE (MAKER-CHECKER) ---
+    async function verifyCapex(id, status) {
+        try {
+            await safeFetchJson(`/api/capex-ledger/${id}/verify`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ workflow_status: status })
+            });
+            alert(`Expenditure successfully ${status === 'Approved' ? 'approved and capitalized' : 'rejected'}!`);
+            await loadCapexInvoices();
+            // Automatically refresh reporting stats on changes
+            if (activeTab === 'tab-daily-ops') {
+                loadFinancialReports();
+            }
+        } catch (err) {
+            alert('Failed to verify capex entry: ' + err.message);
+        }
+    }
+
+    async function deleteCapex(id) {
+        if (!confirm('Are you sure you want to delete this capex entry?')) {
+            return;
+        }
+        try {
+            await safeFetchJson(`/api/capex-ledger/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            alert('Capex entry deleted successfully!');
+            await loadCapexInvoices();
+            if (activeTab === 'tab-daily-ops') {
+                loadFinancialReports();
+            }
+        } catch (err) {
+            alert('Failed to delete capex entry: ' + err.message);
+        }
+    }
+
+    async function loadCapexInvoices() {
+        const capexTableBody = document.getElementById('capex-table-body');
+        const capexCount = document.getElementById('capex-count');
+        capexTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem;">Loading capex logs...</td></tr>`;
+
+        try {
+            const data = await safeFetchJson('/api/capex-ledger', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            capexTableBody.innerHTML = '';
+
+            if (data.capex_ledger && data.capex_ledger.length > 0) {
+                capexCount.innerText = `${data.capex_ledger.length} item${data.capex_ledger.length === 1 ? '' : 's'}`;
+
+                data.capex_ledger.forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.setAttribute('data-id', item.id);
+
+                    // Comments / Invoice column content
+                    let invoiceContent = '';
+                    if (item.file_url) {
+                        invoiceContent = `
+                            <a href="${item.file_url}" target="_blank" class="btn-doc-download" title="View Invoice File" style="display:inline-flex; vertical-align:middle; margin-left:0.5rem; color: var(--accent-info); background: rgba(99, 102, 241, 0.1); padding: 4px; border-radius: 4px;">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </a>`;
+                    }
+                    const commentsStr = item.maker_comments ? `<span style="font-size:0.8rem; word-break:break-word;">${item.maker_comments}</span>` : `<span style="color:var(--color-text-muted); font-style:italic; font-size:0.75rem;">No comments</span>`;
+                    const commentsInvoiceHtml = `<div style="display:flex; align-items:center; gap:0.25rem; flex-wrap:wrap;">${commentsStr}${invoiceContent}</div>`;
+
+                    // Status column content
+                    let statusBadge = '';
+                    if (item.workflow_status === 'Approved') {
+                        statusBadge = `<span class="status-badge approved">Approved</span>`;
+                    } else if (item.workflow_status === 'Rejected') {
+                        statusBadge = `<span class="status-badge rejected">Rejected</span>`;
+                    } else {
+                        statusBadge = `<span class="status-badge pending">Pending</span>`;
+                    }
+
+                    // Validation column content
+                    const isValid = item.workflow_status === 'Approved';
+                    const validationHtml = `<div class="validation-indicator ${isValid ? 'valid' : 'invalid'}">${isValid ? '✔️' : '❌'}</div>`;
+
+                    // Actions column content
+                    let actionsHtml = '';
+                    const isPending = item.workflow_status === 'Data Entry - Done';
+                    const isAdmin = currentUser && currentUser.role === 'Admin';
+
+                    if (isAdmin) {
+                        if (isPending) {
+                            actionsHtml += `
+                                <button class="btn btn-primary btn-accept-capex" data-id="${item.id}" style="height:26px; padding:0 0.5rem; font-size:0.7rem; border-radius:4px; font-weight:600; margin-right:4px; background:var(--accent-success); border-color:rgba(16,185,129,0.2); color:#fff; display:inline-flex; align-items:center;">Accept</button>
+                                <button class="btn btn-primary btn-reject-capex" data-id="${item.id}" style="height:26px; padding:0 0.5rem; font-size:0.7rem; border-radius:4px; font-weight:600; margin-right:4px; background:var(--accent-danger); border-color:rgba(239,68,68,0.2); color:#fff; display:inline-flex; align-items:center;">Reject</button>
+                            `;
+                        }
+                        actionsHtml += `
+                            <button class="btn-inline-action delete btn-delete-capex" data-id="${item.id}" title="Delete Capex Record" style="padding:4px 6px; font-size:0.8rem; display:inline-flex; align-items:center;">🗑️</button>
+                        `;
+                    } else {
+                        actionsHtml += `<span style="font-size: 0.72rem; color: var(--color-text-muted); font-style:italic;">Protected</span>`;
+                    }
+
+                    tr.innerHTML = `
+                        <td><strong>${formatDateLocal(new Date(item.date))}</strong></td>
+                        <td><span class="user-badge business_user" style="font-size:0.7rem;text-transform:uppercase; padding: 2px 6px;">${item.category}</span></td>
+                        <td class="text-right" style="font-weight: 700; color: var(--accent-secondary); font-size: 0.85rem;">${formatMoney(item.amount)}</td>
+                        <td>${commentsInvoiceHtml}</td>
+                        <td>${statusBadge}</td>
+                        <td style="text-align: center;">${validationHtml}</td>
+                        <td style="text-align: right; white-space: nowrap;">${actionsHtml}</td>
+                    `;
+
+                    // Attach action event listeners
+                    const acceptBtn = tr.querySelector('.btn-accept-capex');
+                    const rejectBtn = tr.querySelector('.btn-reject-capex');
+                    const deleteBtn = tr.querySelector('.btn-delete-capex');
+
+                    if (acceptBtn) {
+                        acceptBtn.addEventListener('click', async (e) => {
+                            const id = e.currentTarget.getAttribute('data-id');
+                            await verifyCapex(id, 'Approved');
+                        });
+                    }
+                    if (rejectBtn) {
+                        rejectBtn.addEventListener('click', async (e) => {
+                            const id = e.currentTarget.getAttribute('data-id');
+                            await verifyCapex(id, 'Rejected');
+                        });
+                    }
+                    if (deleteBtn) {
+                        deleteBtn.addEventListener('click', async (e) => {
+                            const id = e.currentTarget.getAttribute('data-id');
+                            await deleteCapex(id);
+                        });
+                    }
+
+                    capexTableBody.appendChild(tr);
+                });
+            } else {
+                capexCount.innerText = '0 items';
+                capexTableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--color-text-muted); padding: 3rem;">No capital expenditures logged yet.</td></tr>`;
+            }
+        } catch (err) {
+            console.error('loadCapexInvoices error:', err);
+            capexTableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--accent-danger); padding:2rem;">Failed to load capex ledger: ${err.message}</td></tr>`;
+        }
+    }
+
+    // --- TAB 4: ADMIN USER ACCESS ENGINE ---
+    async function loadAdminUsers() {
+        const usersList = document.getElementById('admin-users-list');
+        const usersCount = document.getElementById('admin-users-count');
+        usersList.innerHTML = `<tr><td colspan="4" class="text-right" style="text-align:center;">Loading users profiles...</td></tr>`;
+
+        try {
+            const data = await safeFetchJson('/api/admin/users', {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            usersList.innerHTML = '';
+
+            if (data.users && data.users.length > 0) {
+                usersCount.innerText = `${data.users.length} profile${data.users.length === 1 ? '' : 's'}`;
+
+                data.users.forEach(user => {
+                    const tr = document.createElement('tr');
+                    
+                    // Don't show delete button on yourself
+                    const isSelf = currentUser && currentUser.email === user.email;
+                    
+                    tr.innerHTML = `
+                        <td><strong>${user.username}</strong></td>
+                        <td>${user.email}</td>
+                        <td><span class="user-badge ${user.role.toLowerCase()}">${user.role}</span></td>
+                        <td style="text-align: right;">
+                            <div class="action-buttons-group" style="justify-content: flex-end;">
+                                <button class="btn-inline-action btn-reset-user-pw" data-id="${user.id}" data-username="${user.username}" title="Change user password">
+                                    🔑
+                                </button>
+                                ${!isSelf ? `
+                                <button class="btn-inline-action delete btn-delete-user" data-id="${user.id}" data-username="${user.username}" title="Delete access account">
+                                    🗑️
+                                </button>
+                                ` : '<span style="font-size:0.7rem; color:var(--accent-success); font-weight:600; padding-right:8px;">You</span>'}
+                            </div>
+                        </td>
+                    `;
+
+                    // Reset User Password
+                    tr.querySelector('.btn-reset-user-pw').addEventListener('click', async () => {
+                        const newPassword = prompt(`Enter new password for '${user.username}' (Minimum 6 characters):`);
+                        if (newPassword === null) return;
+                        if (newPassword.trim().length < 6) {
+                            alert('Password must be at least 6 characters long.');
+                            return;
+                        }
+                        try {
+                            await safeFetchJson('/api/admin/users/reset-password', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Authorization': `Bearer ${authToken}`
+                                },
+                                body: JSON.stringify({ userId: user.id, newPassword: newPassword.trim() })
+                            });
+                            alert(`Password for user '${user.username}' updated successfully!`);
+                        } catch (err) {
+                            alert('Failed to reset user password: ' + err.message);
+                        }
+                    });
+
+                    // Delete User Profile
+                    const delBtn = tr.querySelector('.btn-delete-user');
+                    if (delBtn) {
+                        delBtn.addEventListener('click', async () => {
+                            if (confirm(`Are you sure you want to completely delete user '${user.username}'?`)) {
+                                try {
+                                    await safeFetchJson(`/api/admin/users/${user.id}`, {
+                                        method: 'DELETE',
+                                        headers: { 'Authorization': `Bearer ${authToken}` }
+                                    });
+                                    loadAdminUsers();
+                                } catch (err) {
+                                    alert('Failed to delete user account: ' + err.message);
+                                }
+                            }
+                        });
+                    }
+
+                    usersList.appendChild(tr);
+                });
+            } else {
+                usersCount.innerText = '0 profiles';
+                usersList.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--color-text-muted); padding: 1.5rem;">No other user profiles registered.</td></tr>`;
+            }
+        } catch (err) {
+            usersList.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--accent-danger);">Failed to load profiles: ${err.message}</td></tr>`;
+        }
     }
 
     // --- DYNAMIC RENDERING HELPERS ---
@@ -836,7 +1733,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `;
 
-            // Toggle expansion collapse detailed metrics when card clicked
             card.addEventListener('click', () => {
                 const details = card.querySelector('.mobile-ledger-card-details');
                 const isExpanded = card.classList.toggle('expanded');
@@ -864,7 +1760,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Render interactive Area Graph
     function renderChart(ledger) {
-        const ctx = document.getElementById('ledger-chart').getContext('2d');
+        const chartCanvas = document.getElementById('ledger-chart');
+        if (!chartCanvas) return;
+        const ctx = chartCanvas.getContext('2d');
 
         if (ledgerChart) {
             ledgerChart.destroy();
@@ -1003,48 +1901,26 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- ADMINISTRATIVE MODAL EVENT CONTROLLERS ---
+    // --- FORM INTERACTIVE SUBMISSIONS ---
 
-    // Admin Toggle (Access Form vs Log out)
-    btnAdminAccess.addEventListener('click', () => {
-        if (isAdmin) {
-            // Log out flow
-            if (confirm('Are you sure you want to log out of the administrator dashboard?')) {
-                localStorage.removeItem('adminToken');
-                updateUIState(false);
-            }
-        } else {
-            // Log in overlay display
-            modalLogin.classList.remove('hidden');
-            loginUsernameInput.focus();
-        }
-    });
-
-    // Close Login Modal
-    if (btnLoginClose) {
-        btnLoginClose.addEventListener('click', () => {
-            modalLogin.classList.add('hidden');
-            formLogin.reset();
-        });
-    }
-
-    // Submit Login credentials
-    formLogin.addEventListener('submit', async (e) => {
+    // 1. Secure Authentication portal login form
+    const loginForm = document.getElementById('login-form');
+    loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const username = loginUsernameInput.value.trim();
-        const password = loginPasswordInput.value;
+        const username = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-pass').value;
 
         try {
-            const data = await safeFetchJson('/api/admin/login', {
+            const data = await safeFetchJson('/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
             });
 
-            // Store local token
-            localStorage.setItem('adminToken', data.token);
-            modalLogin.classList.add('hidden');
-            formLogin.reset();
+            localStorage.setItem('authToken', data.token);
+            localStorage.setItem('currentUser', JSON.stringify(data.user));
+
+            activeTab = data.user.role === 'Admin' ? 'tab-ledger' : 'tab-daily-ops';
             updateUIState(true);
         } catch (err) {
             console.error('Login action error:', err);
@@ -1052,110 +1928,340 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Forgot Password Regenerator flow
-    linkForgotPassword.addEventListener('click', async (e) => {
-        e.preventDefault();
-        
-        if (!confirm('This will dynamically reset the administrator credentials and send randomly generated values to the registered email: rohit04bl@iimklive.com. Proceed?')) {
-            return;
+    // Quick Demo buttons listeners
+    document.getElementById('btn-quick-admin').addEventListener('click', () => {
+        localStorage.setItem('authToken', 'mock-admin-token');
+        localStorage.setItem('currentUser', JSON.stringify({ username: 'admin', email: 'admin@demo.local', role: 'Admin' }));
+        activeTab = 'tab-ledger';
+        updateUIState(true);
+    });
+
+    document.getElementById('btn-quick-user').addEventListener('click', () => {
+        localStorage.setItem('authToken', 'mock-user-token');
+        localStorage.setItem('currentUser', JSON.stringify({ username: 'user', email: 'user@demo.local', role: 'Business_User' }));
+        activeTab = 'tab-daily-ops';
+        updateUIState(true);
+    });
+
+    // 2. Logout Session
+    btnUserLogout.addEventListener('click', () => {
+        if (confirm('Are you sure you want to log out of your session?')) {
+            updateUIState(false);
         }
+    });
+
+    // 3. Tab Button Hook Events
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const tabId = e.currentTarget.getAttribute('data-tab');
+            switchTab(tabId);
+        });
+    });
+
+    // 4. Tab 1 Submit Operational Sales Wizard & Shop Manager
+    
+    // Dynamic price populator inside wizard
+    wizardShopSelect.addEventListener('change', (e) => {
+        const shopId = parseInt(e.target.value);
+        const shop = shopsList.find(s => s.id === shopId);
+        if (shop) {
+            wizardRateApplied.value = parseFloat(shop.custom_egg_rate).toFixed(2);
+            calculateWizardRevenue();
+        }
+    });
+
+    // Dynamic calculated revenue inside wizard
+    function calculateWizardRevenue() {
+        const eggs = parseInt(wizardEggsSold.value) || 0;
+        const rate = parseFloat(wizardRateApplied.value) || 0;
+        wizardTotalRevenue.value = (eggs * rate).toFixed(2);
+        
+        // If wholesale buyout is checked, match cost
+        if (wizardWholesaleBuyout.checked) {
+            wizardWholesaleCost.value = wizardTotalRevenue.value;
+        }
+    }
+    wizardEggsSold.addEventListener('input', calculateWizardRevenue);
+    wizardRateApplied.addEventListener('input', calculateWizardRevenue);
+
+    // Wholesale buyout checkbox toggle
+    wizardWholesaleBuyout.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            wizardWholesaleCostContainer.classList.remove('hidden');
+            calculateWizardRevenue();
+        } else {
+            wizardWholesaleCostContainer.classList.add('hidden');
+            wizardWholesaleCost.value = "0";
+        }
+    });
+
+    // Calendar month navigations
+    btnCalendarPrev.addEventListener('click', () => {
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+        renderCalendarGrid();
+        updatePnLStats();
+    });
+    btnCalendarNext.addEventListener('click', () => {
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+        renderCalendarGrid();
+        updatePnLStats();
+    });
+
+    // Shop Manager Form submission
+    shopManagerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = shopIdInput.value;
+        const nameVal = shopName.value.trim();
+        const typeVal = shopType.value;
+        const rateVal = shopDefaultRate.value;
+        const phoneVal = shopPhone.value.trim();
+
+        const payload = { name: nameVal, type: typeVal, custom_egg_rate: rateVal, phone: phoneVal };
 
         try {
-            const data = await safeFetchJson('/api/admin/forgot-password', { method: 'POST' });
-
-            let alertMsg = `✅ Credentials reset successfully!\n\nTemporary credentials have been dispatched to ${data.recipientEmail}.`;
-            if (data.emailSent) {
-                alertMsg += '\n\nThe message was successfully sent via SMTP.';
+            if (id) {
+                await safeFetchJson(`/api/shops/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                alert('Shop profile updated successfully!');
             } else {
-                alertMsg += `\n\n⚠️ Mail dispatch error: ${data.emailError || 'SMTP not configured'}.\nTemporary credentials logged to backend terminal successfully for local developer console recovery.`;
+                await safeFetchJson('/api/shops', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                alert('New customer shop registered successfully!');
             }
-            alert(alertMsg);
-            modalLogin.classList.add('hidden');
-            formLogin.reset();
+            cancelShopEdit();
+            loadShopsList();
         } catch (err) {
-            console.error('Password reset request error:', err);
-            alert(`Reset failed: ${err.message}`);
+            alert('Failed to save shop profile: ' + err.message);
         }
     });
 
-    // Manual change password modal toggle
-    btnChangePassword.addEventListener('click', () => {
-        if (!isAdmin) return;
-        modalChangePassword.classList.remove('hidden');
-        changeNewPasswordInput.focus();
+    btnCancelShopEdit.addEventListener('click', cancelShopEdit);
+
+    // Wizard Form submission (Sales + Opex)
+    dailyLogWizard.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const dateVal = wizardDate.value;
+        const shopIdVal = wizardShopSelect.value;
+        const eggsVal = wizardEggsSold.value;
+        const rateVal = wizardRateApplied.value;
+        const revVal = wizardTotalRevenue.value;
+        const buyoutVal = wizardWholesaleBuyout.checked;
+        const costVal = wizardWholesaleCost.value;
+        const notesVal = wizardSalesNotes.value.trim();
+
+        const opexCat = wizardOpexCategory.value;
+        const opexAmt = wizardOpexAmount.value;
+        const opexDescVal = wizardOpexDesc.value.trim();
+
+        try {
+            // A. Post sales details if filled
+            if (shopIdVal && eggsVal > 0) {
+                await safeFetchJson('/api/daily-egg-sales', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        date: dateVal,
+                        shop_id: shopIdVal,
+                        eggs_sold: eggsVal,
+                        rate_applied: rateVal,
+                        total_revenue: revVal,
+                        wholesale_buyout: buyoutVal,
+                        wholesale_cost: costVal,
+                        notes: notesVal
+                    })
+                });
+            }
+
+            // B. Post opex details if filled
+            if (opexCat && opexAmt > 0) {
+                await safeFetchJson('/api/daily-opex', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        date: dateVal,
+                        category: opexCat,
+                        amount: opexAmt,
+                        description: opexDescVal
+                    })
+                });
+            }
+
+            dailyLogWizard.reset();
+            initializeDates();
+            wizardWholesaleCostContainer.classList.add('hidden');
+            
+            // Reload all
+            await loadEggSalesList();
+            await loadOpexList();
+            await loadFinancialReports();
+            alert('Daily operations entry logged successfully!');
+        } catch (err) {
+            alert('Failed to log daily operational data: ' + err.message);
+        }
     });
 
-    // Close change password
-    if (btnChangePassClose) {
-        btnChangePassClose.addEventListener('click', () => {
-            modalChangePassword.classList.add('hidden');
-            formChangePassword.reset();
+    // 5. Tab 2 Submit Capital Expenditure Log (Maker-Checker with conditional uploads)
+    const capexBillNotPresent = document.getElementById('capex-bill-not-present');
+    const capexFileInput = document.getElementById('capex-file-input');
+    const capexFileLabel = document.getElementById('capex-file-label');
+    const capexMakerComments = document.getElementById('capex-maker-comments');
+    const capexCommentsLabel = document.getElementById('capex-comments-label');
+
+    if (capexBillNotPresent) {
+        capexBillNotPresent.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                // Bill not present: optional upload, required comments
+                capexFileLabel.textContent = "Upload Bill/Invoice (Optional)";
+                if (capexFileInput) capexFileInput.required = false;
+                if (capexCommentsLabel) capexCommentsLabel.textContent = "Maker Comments (Required)";
+                if (capexMakerComments) {
+                    capexMakerComments.required = true;
+                    capexMakerComments.placeholder = "Explain why the bill is missing, vendor name, etc. (Required)";
+                }
+            } else {
+                // Bill present: required upload, optional comments
+                capexFileLabel.textContent = "Upload Bill/Invoice (Required)";
+                if (capexFileInput) capexFileInput.required = true;
+                if (capexCommentsLabel) capexCommentsLabel.textContent = "Maker Comments (Optional)";
+                if (capexMakerComments) {
+                    capexMakerComments.required = false;
+                    capexMakerComments.placeholder = "Provide context, vendor details, or justification...";
+                }
+            }
         });
     }
 
-    // Submit new password
-    formChangePassword.addEventListener('submit', async (e) => {
+    const capexForm = document.getElementById('capex-form');
+    capexForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const newPassword = changeNewPasswordInput.value.trim();
+        const date = document.getElementById('capex-date').value;
+        const amount = document.getElementById('capex-amount').value;
+        const category = document.getElementById('capex-category').value;
+        const bill_not_present = capexBillNotPresent ? capexBillNotPresent.checked : false;
+        const maker_comments = capexMakerComments ? capexMakerComments.value.trim() : '';
 
-        if (newPassword.length < 6) {
-            alert('Password must be at least 6 characters in length.');
+        // UI validations
+        if (bill_not_present && !maker_comments) {
+            alert('Comments are strictly mandatory when bill/invoice is not present.');
             return;
         }
 
+        const files = capexFileInput ? capexFileInput.files : null;
+        if (!bill_not_present && (!files || files.length === 0)) {
+            alert('Invoice file upload is mandatory when bill is present.');
+            return;
+        }
+
+        let filename = null;
+        let fileData = null;
+
         try {
-            await safeFetchJson('/api/admin/change-password', {
+            if (files && files.length > 0) {
+                const file = files[0];
+                if (file.size > 10 * 1024 * 1024) {
+                    alert('File size exceeds the 10MB limit.');
+                    return;
+                }
+                filename = file.name;
+                fileData = await fileToBase64(file);
+            }
+
+            await safeFetchJson('/api/capex-ledger', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${adminToken}`
+                    'Authorization': `Bearer ${authToken}`
                 },
-                body: JSON.stringify({ newPassword })
+                body: JSON.stringify({
+                    date,
+                    category,
+                    amount,
+                    bill_not_present,
+                    maker_comments,
+                    filename,
+                    fileData
+                })
             });
 
-            alert('Success! Your administrator credentials have been securely updated.');
-            modalChangePassword.classList.add('hidden');
-            formChangePassword.reset();
+            capexForm.reset();
+            if (capexBillNotPresent) {
+                // Reset file requirement labels
+                capexFileLabel.textContent = "Upload Bill/Invoice (Required)";
+                if (capexFileInput) capexFileInput.required = true;
+                if (capexCommentsLabel) capexCommentsLabel.textContent = "Maker Comments (Optional)";
+                if (capexMakerComments) capexMakerComments.required = false;
+            }
+            initializeDates();
+            await loadCapexInvoices();
         } catch (err) {
-            console.error('Change password action error:', err);
-            alert(`Update failed: ${err.message}`);
+            alert('Failed to log capex record: ' + err.message);
         }
     });
 
-    // Close Preview Modal
-    if (btnPreviewClose) {
-        btnPreviewClose.addEventListener('click', closePreviewModal);
-    }
+    // 6. Tab 4 Submit Administrative Create User Account
+    const adminCreateUserForm = document.getElementById('admin-create-user-form');
+    adminCreateUserForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('admin-new-username').value.trim();
+        const email = document.getElementById('admin-new-email').value.trim();
+        const password = document.getElementById('admin-new-password').value;
+        const role = document.getElementById('admin-new-role').value;
 
-    // Close modals on clicking overlay background
-    window.addEventListener('click', (e) => {
-        if (e.target === modalLogin) {
-            modalLogin.classList.add('hidden');
-            formLogin.reset();
-        }
-        if (e.target === modalChangePassword) {
-            modalChangePassword.classList.add('hidden');
-            formChangePassword.reset();
-        }
-        if (e.target === modalPreview) {
-            closePreviewModal();
+        try {
+            await safeFetchJson('/api/admin/users/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ email, password, role, username })
+            });
+
+            adminCreateUserForm.reset();
+            alert(`Account for '${username}' registered successfully!`);
+            loadAdminUsers();
+        } catch (err) {
+            alert('Failed to create account: ' + err.message);
         }
     });
 
-    // --- EVENT LISTENERS FOR CONTROLS & CALCULATOR ---
+    // --- LEGACY EVENT LISTENERS (MAINTAINED) ---
 
-    // Config settings persistence save triggers
+    // Save configurations
     btnSaveSettings.addEventListener('click', saveAdminConfig);
 
-    // Re-trigger ledger updates
-    btnRecalculate.addEventListener('click', fetchAndCalculateLedger);
+    // Recalculate
+    btnRecalculate.addEventListener('click', (e) => {
+        if (!currentUser || currentUser.role !== 'Admin') {
+            e.preventDefault();
+            alert('Recalculate ledger is available only for administrators.');
+            return;
+        }
+        fetchAndCalculateLedger();
+    });
 
-    // Form Submission: Create new transaction
+    // Add Tab 3 transaction
     txForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-
-        adminToken = localStorage.getItem('adminToken') || null;
-        if (!isAdmin || !adminToken) {
+        if (!currentUser || currentUser.role !== 'Admin') {
             alert('Operation rejected. Only administrators are allowed to write ledger records.');
             return;
         }
@@ -1175,20 +2281,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${adminToken}`
+                    'Authorization': `Bearer ${authToken}`
                 },
                 body: JSON.stringify({ type, amount, date, notes })
             });
 
-            // Reset transaction values
             txAmountInput.value = '';
             txNotesInput.value = '';
 
-            // Reload data views
             await loadTransactions();
             await fetchAndCalculateLedger();
-
-            // Focus back on amount
             txAmountInput.focus();
         } catch (err) {
             console.error('Failed to post transaction details:', err);
@@ -1196,9 +2298,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // --- DOCUMENTS VAULT DYNAMIC FILTERS & DRAFT ACTIONS ---
-
-    // File Selection changed listener
+    // Vault file input selection
     docFileInput.addEventListener('change', (e) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
@@ -1210,10 +2310,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Clear Selected File button click
     btnClearSelectedFile.addEventListener('click', clearSelectedUploadFile);
 
-    // Upload Submit button click
     btnUploadSubmit.addEventListener('click', async () => {
         if (!selectedUploadFile) return;
         const category = docCategorySelect.value;
@@ -1221,7 +2319,6 @@ document.addEventListener('DOMContentLoaded', () => {
         clearSelectedUploadFile();
     });
 
-    // Drag-over styling
     docAdminUploader.addEventListener('dragover', (e) => {
         e.preventDefault();
         docAdminUploader.style.borderColor = 'var(--accent-info)';
@@ -1254,13 +2351,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Document search box input changes
     docSearchInput.addEventListener('input', (e) => {
         searchPhrase = e.target.value.trim();
         filterAndRenderDocs();
     });
 
-    // Badge Filter Tabs click hooks
     document.querySelectorAll('.filter-tab').forEach(tab => {
         tab.addEventListener('click', (e) => {
             document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
@@ -1270,12 +2365,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Close Modals
+    if (btnPreviewClose) {
+        btnPreviewClose.addEventListener('click', closePreviewModal);
+    }
+
+    window.addEventListener('click', (e) => {
+        if (e.target === modalPreview) {
+            closePreviewModal();
+        }
+    });
+
     // --- PWA INSTALL BANNER EVENT LISTENERS ---
     const isMobileDevice = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const isStandaloneApp = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
-    function showPwaBanner() {
+    let pwaPromptSupported = false;
+    const pwaInstallHint = document.getElementById('pwa-install-hint');
+
+    function showPwaBanner(message) {
         if (isStandaloneApp() || sessionStorage.getItem('pwa-banner-dismissed') === 'true') return;
+        if (message && pwaInstallHint) {
+            pwaInstallHint.textContent = message;
+        }
         pwaBanner.classList.remove('hidden');
     }
 
@@ -1289,7 +2401,8 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredPrompt = e;
-        showPwaBanner();
+        pwaPromptSupported = true;
+        showPwaBanner('Install Quiloo now for the best experience.');
     });
 
     if (btnPwaDismiss) {
@@ -1313,9 +2426,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (isMobileDevice && !isStandaloneApp()) {
                 if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
-                    alert('To install Quiloo on iOS, tap the Share button in Safari and choose "Add to Home Screen".');
+                    showPwaBanner('Tap the Share button in Safari and choose "Add to Home Screen".');
                 } else {
-                    alert('Install prompt is not available yet. Refresh and try again from Chrome/Edge on Android.');
+                    showPwaBanner('Use the browser menu and choose "Add to Home screen" to install Quiloo.');
                 }
             }
         });
@@ -1327,17 +2440,24 @@ document.addEventListener('DOMContentLoaded', () => {
         deferredPrompt = null;
     });
 
-    if (isMobileDevice && !isStandaloneApp()) {
-        showPwaBanner();
+    setTimeout(() => {
+        if (!pwaPromptSupported && isMobileDevice && !isStandaloneApp() && sessionStorage.getItem('pwa-banner-dismissed') !== 'true') {
+            showPwaBanner('If the automatic prompt is not available, use the browser menu to add Quiloo to your home screen.');
+        }
+    }, 2500);
+
+    // Attach reporting refresh button event listener
+    const btnRefreshReports = document.getElementById('btn-refresh-reports');
+    if (btnRefreshReports) {
+        btnRefreshReports.addEventListener('click', loadFinancialReports);
     }
 
     // --- INITIAL BOOTSTRAP ---
     initializeDates();
     checkDbStatus();
     
-    // Core bootstrap chain: Configuration load -> UI update -> initial calculator call
+    // Boot: Load configurations -> update session view states -> load calculations
     loadAdminConfig().then(() => {
-        updateUIState(isAdmin);
-        fetchAndCalculateLedger();
+        updateUIState(!!authToken);
     });
 });

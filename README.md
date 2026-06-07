@@ -50,3 +50,5 @@ Please refer to these hosted documents inside the repository to review precise l
 2. 🗓️ [**Task Progress Checklist**](docs/task.md) — Review the complete development timeline checklist, covering backend layers, CSS overlays, logic connections, and cloud pushes.
 3. 🏆 [**Functional Project Walkthrough**](docs/walkthrough.md) — Review full lists of accomplishments, from the in-memory synchronization fixes to category filtering, PDF inline previews, and mobile breakpoints overrides.
 4. 📝 [**Change Log**](docs/change-log.md) — Review the latest session-level frontend layout and PWA install updates documented in markdown.
+5. 🏛️ [**Application Architecture & Logic**](docs/architecture.md) — Review the detailed architecture, core database routing, security layout, and financial equations.
+

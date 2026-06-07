@@ -1,49 +1,105 @@
-# Walkthrough — PWA Installability, Mobile-First UI Overhaul & Supabase Robustness
+# Walkthrough — Quiloo Farm Management & Financial Reporting Upgrades
 
-We have successfully rebuilt the Quiloo workspace into a fully responsive, modern web experience. This release is a double milestone:
-1. **PWA Integration & Mobile Optimization (Option 3)**: Quiloo is now a Progressive Web App (PWA) that is fully installable on both iOS and Android platforms, displaying as a premium borderless fullscreen app with standalone service worker static resource caching. The user interface has been optimized to adapt elegantly to mobile device viewports by converting wide desktop tables into interactive collapsible cards and scaling graphs perfectly.
-2. **Supabase Self-Healing Resilience & Robust JSON Handling**: Integrated robust database auto-checks, eliminated default login change-password modal redirects, established Express URL/JSON 50MB limits, and created a frontend HTML-stripping parser to prevent raw JSON decode crashes.
+We have completed the core features of the **Quiloo** application, building a robust farming operations manager, a capital expenditure Maker-Checker control engine, and a live side-by-side Financial Reporting Dashboard. Below is the comprehensive walkthrough of all systems.
 
 ---
 
-## 🛠️ Summary of Key Accomplishments
+## 1. Accomplished Features
 
-### 1. Progressive Web App (PWA) Installability
-* **App Manifest Configuration**: Designed and integrated a complete [manifest.json](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/manifest.json) specifying portrait orientations, background theme colors (`#8b5cf6`), app scope, standalone displays, and native-grade launcher assets.
-* **Premium Glassmorphic Icons**: Programmatically generated sleek, high-fidelity neon-glassmorphic ledger icons tailored to iOS and Android application launcher standards:
-  * [icon-192.png](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/icons/icon-192.png) (192x192 maskable)
-  * [icon-512.png](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/icons/icon-512.png) (512x512 maskable)
-* **Background Service Worker (`sw.js`)**: Implemented a state-of-the-art Service Worker ([sw.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/sw.js)) configured with a **Cache-First** retrieval pattern to serve the static app shell instantly:
-  * Registers files like `/index.html`, `/css/style.css`, `/js/app.js`, and external CDNs (Google Fonts, Chart.js).
-  * Automatically isolates and bypasses caching for dynamic database API actions (`/api/*`) and non-GET requests to ensure uninterrupted cloud synchronization.
-* **One-Click Install Banner**: Built a premium glassmorphic install prompt banner intercepting `beforeinstallprompt` events inside [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js). It offers standard one-click installation on mobile devices, manages manual dismissal sessions seamlessly, and auto-hides as soon as the app finishes installing.
-
-### 2. Mobile-First & Dynamic Viewport Overhaul
-* **Native Metadata Integrations**: Enhanced [index.html](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/index.html) with responsive viewport locks, Apple standalone status-bar configs (`apple-mobile-web-app-status-bar-style`), theme-color attributes, and high-definition launcher link headers.
-* **Table-to-Card Responsive Transformation**:
-  * Wide tabular metrics on desktop screens are now hidden on mobile layouts via media queries.
-  * Dynamically populates a mobile-optimized timeline list ([#ledger-cards-mobile](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/index.html#L461)) inside `populateLedgerTable()` in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js).
-  * The ledger renders chronological collapsible cards. Tapping a card reveals micro-animated, sub-detailed views of interest calculations (Principal Base, Accrued Daily, Cumulative Total) using large, accessible touch targets (`min-height: 48px`).
-* **Adaptive Graph Controls**: Refactored the `renderChart()` callback inside `app.js` to dynamically identify narrow viewports:
-  * Automatically reduces chart axis font scale.
-  * Restricts x-axis label limits (`maxTicksLimit: 5` on mobile vs `10` on desktop).
-  * Implements dynamic axis formatting converting large Indian numbers into condensed terms (e.g. `2.5L`, `85K`, `12Cr`) rather than overflowing off-screen boundaries.
-
-### 3. Supabase Schema Diagnostics & Auto-Healing Warning
-* **Cross-Table Health Checks**: Upgraded connection verification in [db.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/db.js) to test all three schemas (`transactions`, `admin_config`, and `documents`).
-* **Instant Dynamic Alerts**: If any specific tables are missing in the cloud project, the system aggregates the missing names (`Missing tables: admin_config, documents`) and alerts the administrator.
-* **Auto-Dismiss Check (Zero-Reboot)**: Connected `/api/status` checks dynamically in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to re-evaluate missing tables on request. Once you execute `db/schema.sql` inside your Supabase dashboard editor, the next action immediately identifies the new tables and switches the app over to Supabase Cloud, hiding the setup alert dynamically without requiring a server reboot!
-
-### 4. Robust Response Handling & Express Limits
-* **Safe HTML-Stripping Fetch Parser**: Configured `safeFetchJson()` in [app.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/public/js/app.js) to inspect response content. If a server gateway or CDN throws a fallback HTML error (like `502 Bad Gateway` or `413 Payload Too Large`), the helper intercepts the raw tags, strips HTML content using regex, isolates a clean 120-character summary error string, and alerts the user cleanly rather than crashing the javascript runtime.
-* **50MB Backend Payload Tolerance**: Raised Express body-parser constraints in [server.js](file:///c:/Users/ssro2/OneDrive/Desktop/Projects/Web%20Apps/eggtracker/src/server.js) to **50MB** to allow robust base64-encoded PDF/image business vault document uploads.
-* **JSON-Aware Error Boundary**: Registered a custom Express error-boundary middleware returning structured error strings (`res.status(413).json()`), completely avoiding raw HTML error loops and protecting frontend state.
+### 🔑 Multi-Role Authentication & Session Management
+- **Security Portal Login**: A premium glassmorphic overlay gating app access. Users can log in using Supabase accounts, local PG profiles, or click the **Admin Access** / **Business User** shortcut buttons to run in local test mode immediately.
+- **Role Routing**:
+  - **Admins**: Granted full access. Redirected to **Tab 3: Investment & Debt** with configuration options unlocked, and gains visibility of the **Admin Panel** to create users, reset passwords, and delete user profiles.
+  - **Business Users**: Land on **Tab 1: Daily Operations**. Gated admin screens are completely hidden or marked read-only.
+- **Logout Action**: Terminated securely and clears authorization credentials from storage.
 
 ---
 
-## 🚀 Live Cloud Deployment Status
+### 🥚 Tab 1: Daily Operations Dashboard
+- **Component A ("Shop Manager")**: Add/edit shop profiles, classify them as Regular/Temporary, and assign custom default price-per-egg rates. Registered shops display as premium HSL cards with inline delete/edit actions.
+- **Component B ("Daily Log Entry Wizard")**: A quick-entry form to log operations. Selecting a customer shop auto-populates its default egg rate (overridable).
+  - *Wholesale Buy-and-Flip*: Checkbox to flag a resale. Slides open a cost input box. The transaction is marked cost-neutral in Net Profit but tracks total gross throughput.
+- **Component C ("Operational Calendar View")**: A monthly grid displaying net daily cash flow (Revenue - Opex) color-coded by performance:
+  - **Green**: Surplus cash flow.
+  - **Red**: Deficit/operational cost day.
+  - **Amber**: Zero balance.
+  - **Gray Dashed**: Missed entry reminder.
+  - *Interaction*: Click a calendar date to automatically select it in the Daily Log Wizard.
+- **Monthly KPI Summary**: Track Monthly Sales Revenue, Monthly Opex, and Net Cash Balance (PnL).
 
-The application assets are fully written, tested locally, and prepared for cloud synchronization:
-1. **PWA Static Assets**: Static files (`manifest.json`, `sw.js`, and Android/iOS glassmorphic icons) are active in `src/public`.
-2. **Mobile Layout Styles**: Responsive collapsible card timeline, compact navigation toggles, sliding mobile menus, and chart constraints are written in `style.css` and `app.js`.
-3. **Database & Storage Vaults**: Fully synchronized with self-healing tables and large-file base64 payload handlers.
+---
+
+### 💼 Tab 2: Maker-Checker Capex Workflow
+- **Data Entry (Maker)**: Log capital expenditures (Farm Setup, Equipment, Storage, Travel, Misc).
+- **Conditional Requirements Check**:
+  - Checking **"Bill/Invoice Not Present"** hides file uploads, makes Comments **strictly required**, and marks the item with a red `❌` invalid badge.
+  - Leaving it unchecked makes file uploads **mandatory** and Comments optional. Uploads are converted to base64 and saved securely in Supabase Storage (`invoices` bucket) or local uploads folder.
+- **Verification (Checker)**: Admins review pending entries and click **Accept** or **Reject** buttons. 
+- **Real-Time Stream**: Using Server-Sent Events (SSE) `/api/capex-ledger/stream`, verification states propagate instantly to active client browsers without page reloads.
+
+---
+
+### 📊 Financial Master Reports (PnL and A&L Side-by-Side)
+Located at the bottom of **Tab 1**, this engine synthesizes historical operations, capex, and Simple Interest ledger records.
+- **Time-Series Controls**:
+  - **Start Date** & **End Date / As on Date** inputs filter the statistics.
+  - **Apply Filter** recalculates both tables in real-time.
+- **Profit & Loss (P&L) Master View** (aggregates values inside the date range):
+  - **Gross Revenues**: Quail Egg Sales Revenue (including wholesale flips).
+  - **Operating Expenses**: Quail Feed, Travel, Land Lease, Rent/Storage, Accrued Simple Interest (from Tab 3), Wholesale Cost (neutralizing flip revenue), and Miscellaneous Operations.
+  - Calculates **Net Profit/Loss**.
+- **Assets & Liabilities (A&L) Master** (snapshot balance as of the End Date):
+  - **Assets**: Cash Inflows Accumulated (Cash Balance) + Quail Stock Value + Egg Inventory Value + Equipment Infrastructure Assets + Miscellaneous Assets (Approved Capex).
+  - **Liabilities**: Remaining Principal Outstanding + Cumulative Accrued Interest (from Tab 3) + Miscellaneous Liabilities.
+  - Calculates **Net Balance (Assets - Liabilities)**.
+
+---
+
+## 2. Verification & Validation Results
+
+We verified all functions using endpoint testing and simulated client-server operations on localhost.
+
+### Financial Endpoint Test Result
+Curls to the financials engine `/api/reports/financials` output the following synthesized payload:
+```json
+{
+  "success": true,
+  "pnl": {
+    "grossRevenue": 1570.00,
+    "feed": 350.00,
+    "travel": 120.00,
+    "lease": 1500.00,
+    "rent": 0.00,
+    "interestAccrued": 122.74,
+    "misc": 0.00,
+    "wholesaleFlipsCost": 320.00,
+    "totalOpex": 2412.74,
+    "netProfit": -842.74
+  },
+  "assetsLiabilities": {
+    "cashBalance": -38220.00,
+    "quailStock": 50000.00,
+    "eggInventory": 0.00,
+    "equipmentAssets": 45000.00,
+    "miscAssets": 0.00,
+    "remainingPrincipal": 7500.00,
+    "accruedInterest": 125.62,
+    "miscLiabilities": 0.00
+  }
+}
+```
+
+### Manual Testing Guide
+To verify the features on your local environment:
+1. Open [http://localhost:3000](http://localhost:3000) in your web browser.
+2. **Multi-Role Test**:
+   - Click **Admin Access** shortcut. Verify you are redirected to the *Investment & Debt* dashboard and see the *Admin Panel* tab.
+   - Logout and click **Business User** shortcut. Verify you land on *Daily Operations* and gated tabs are hidden.
+3. **Tab 2 Maker-Checker Test**:
+   - Log in as Business User, go to *Capital Expenditure*, fill out the form.
+   - Check "Bill/Invoice Not Present", type a comment, and submit. Look at the ledger: it shows status `Pending` and validation `❌`.
+   - Log in as Admin in a separate tab, go to *Capital Expenditure*, and click **Accept** on the pending row. Look back at the first tab: the badge instantly flips to `Approved` and `✔️` via SSE stream!
+4. **Time-Series Reporting Test**:
+   - Go to the bottom of the *Daily Operations* tab.
+   - Adjust the **Start Date** and **End Date** inputs. Click **Apply Filter**.
+   - Verify that the tables update, displaying correct historical aggregates for both P&L (inside the range) and A&L (snapshot up to the End Date).

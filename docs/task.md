@@ -1,46 +1,38 @@
-# Task List — Admin Authentication, Settings Customization & Storage Integration
+# Phase 3 Checklist — Tab 2 Maker-Checker Capital Expenditure Workflow
 
-- `[x]` 1. Backend Service Layer Setup
-  - `[x]` Update package.json to include `nodemailer`
-  - `[x]` Implement SQL schema changes in db.js for `admin_config` and `documents` tables
-  - `[x]` Implement self-healing config seed logic on database startup in db.js
-  - `[x]` Implement backend auth, configurations, and forgot-password endpoints in server.js
-  - `[x]` Implement file upload and deletion API endpoints using Supabase Storage client in server.js
-- `[x]` 2. Frontend User Interface Layout & Styling
-  - `[x]` Add "Admin Access" toggle button, Login Modal, and Change Password Modal in index.html
-  - `[x]` Integrate Global Agreement Config panel in index.html (read-only for users, editable for admin)
-  - `[x]` Integrate Business Documents & Uploader cards at the bottom of index.html
-  - `[x]` Add CSS styles in style.css for modals, uploader zones, and document cards
-  - `[x]` Build document search bar, category filtering badges, and Selected File detail boxes in index.html
-  - `[x]` Style category filter badges (`.filter-tab`), document cards category stickers (`.doc-badge`), and preview triggers
-- `[x]` 3. Frontend Interactive Logic Integration
-  - `[x]` Implement session persistence with localStorage in app.js
-  - `[x]` Implement read-only form restrictions depending on login state in app.js
-  - `[x]` Connect login, logout, and change/forgot password API hooks in app.js
-  - `[x]` Connect agreement config changes saving and dynamic document uploader actions in app.js
-  - `[x]` Fixed Admin Token sync-in-memory bug inside `updateUIState` resolving all permission errors
-  - `[x]` Wired up client-side search box filtering and category badge selection listeners in app.js
-  - `[x]` Developed glassmorphic Document Preview Modal activation hook rendering inline images and PDFs
-- `[x]` 4. Verification & Testing
-  - `[x]` Run local database migration and verify tables are created and seeded
-  - `[x]` Test admin access controls, login transitions, and file uploads locally
-  - `[x]` Stage, commit, and push updated files to GitHub repository to trigger Render auto-deploy
-  - `[x]` Verify live application functionality on Render and test mail flow logs
-- `[x]` 5. Supabase Schema Cache & Upload Parsing Fixes
-  - `[x]` Implement dynamic multi-table existence checks (transactions, admin_config, documents) in db.js to warn if any tables are missing in the Supabase schema cache
-  - `[x]` Stop forced change password modal popups and alerts during default credentials login in app.js
-  - `[x]` Implement HTML-stripping, text-truncating safeFetchJson helper on the frontend to parse responses safely without JSON crashes
-  - `[x]` Add a custom JSON-aware unhandled error handler middleware in server.js to parse body errors safely
-  - `[x]` Increase body parsing limits to 50MB in server.js to allow large base64 document uploads cleanly
-  - `[x]` Staged, committed, and pushed changes to GitHub repository to trigger Render auto-redeploy
+- [x] Database Schema & Policies Setup
+  - [x] Modify `db/schema.sql` to add the `capex_ledger` table definitions and RLS policies
+- [x] Database Client Upgrade (`src/db.js`)
+  - [x] Implement query helpers for `capex_ledger` CRUD operations
+  - [x] Update diagnostics check for the new table
+  - [x] Seed in-memory fallback lists for Demo Mode
+- [x] Backend Server REST & SSE APIs (`src/server.js`)
+  - [x] Auto-provision the `invoices` Supabase Storage bucket on startup
+  - [x] Implement `GET /api/capex-ledger` and `POST /api/capex-ledger` endpoints
+  - [x] Implement `POST /api/capex-ledger/:id/verify` endpoint for Admin approvals
+  - [x] Implement `DELETE /api/capex-ledger/:id` endpoint for Admins/Owners
+  - [x] Setup Server-Sent Events (SSE) broadcasting route on `/api/capex-ledger/stream` for real-time subscription updates
+- [x] Frontend HTML Layout (`src/public/index.html`)
+  - [x] Replace old Tab 2 form with Maker-Checker inputs (Conditional required logic for Comments/Files)
+  - [x] Integrate grid table columns (Date, Category, Amount, Comments, Invoice, Status, Validation Status, Actions)
+- [x] Frontend Interaction and Real-Time Sync (`src/public/js/app.js` & `src/public/css/style.css`)
+  - [x] Add CSS class variables and animation rules for status validations and real-time rows highlight
+  - [x] Handle checkbox input constraints dynamically in JS
+  - [x] Connect form submissions to new file uploads and API routes
+  - [x] Open EventSource SSE stream inside Tab 2 and update status/validation symbols instantly
 
-- `[x]` 6. PWA Installability & Mobile-First UI/UX Overhaul
-  - `[x]` Create manifest.json defining PWA application configurations and themes
-  - `[x]` Design and generate premium PWA launcher icons (192x192 and 512x512) using dynamic prompts
-  - `[x]` Develop background sw.js (Service Worker) implementing static cache-first strategies and API bypasses
-  - `[x]` Add manifest and mobile-viewport capability meta tags in index.html
-  - `[x]` Implement Service Worker registration and glassmorphic one-click Install Banner in app.js
-  - `[x]` Overhaul style.css with media queries for compact sticky headers, sliding bottom sheets, and collapsible cards
-  - `[x]` Add table-to-card dynamic timeline swapper in populateLedgerTable() within app.js
-  - `[x]` Implement responsive chart scaling based on viewport size in renderChart() within app.js
-  - `[x]` Perform PWA Lighthouse audit, check offline caching, and push everything to GitHub to redeploy
+# Phase 4 Checklist — Assets & Liabilities Master & PnL Master View
+
+- [x] Backend Financial Aggregation Engine
+  - [x] Add backend endpoint `GET /api/reports/financials` in `src/server.js`
+  - [x] Calculate cumulative cash flow balance up to cutoff date (Revenue + Disbursements - Opex - Capex - Repayments - Interest Payments)
+  - [x] Calculate inventory valuation based on quail stock and egg inventory (cumulative eggs collected - sold)
+  - [x] Calculate approved capex asset value (infrastructure, equipment, farm setup)
+  - [x] Integrate Tab 3 outstanding principal and accrued simple interest calculations as of cutoff date
+  - [x] Calculate PnL (gross egg sales, opex by category, accrued simple interest, net surplus) in date range
+- [x] Frontend Reporting Views
+  - [x] Create PnL Master and Assets & Liabilities side-by-side tables at the bottom of Tab 1
+  - [x] Add date picker ("As on Date") and range inputs ("Start Date", "End Date")
+  - [x] Connect filters to refresh and recalculate stats dynamically
+- [x] Local Host Testing Setup
+  - [x] Verify application boot and connection status on http://localhost:3000
