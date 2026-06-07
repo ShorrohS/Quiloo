@@ -398,23 +398,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- TAB ROUTING ENGINE ---
     function switchTab(tabId) {
-        activeTab = tabId;
+        // 1. Define exact pairs of navigation IDs and content panel IDs
+        const tabMapping = {
+            'tab-daily-ops': ['daily-ops-panel', 'tab-daily-ops'],
+            'tab-capex': ['capital-exp-panel', 'tab-capex'],
+            'tab-ledger': ['investment-panel', 'tab-ledger'],
+            'tab-admin': ['admin-panel', 'tab-admin']
+        };
 
-        // Normalise tabId
-        let normalizedId = tabId;
-        if (normalizedId === 'daily-ops-panel') normalizedId = 'tab-daily-ops';
-        if (normalizedId === 'capital-exp-panel') normalizedId = 'tab-capex';
-        if (normalizedId === 'investment-panel') normalizedId = 'tab-ledger';
-        if (normalizedId === 'admin-panel') normalizedId = 'tab-admin';
+        // Normalize input to find the right panel key
+        let targetedKey = Object.keys(tabMapping).find(key => key === tabId || tabMapping[key].includes(tabId)) || 'tab-daily-ops';
 
         // Update active tab buttons layout
         document.querySelectorAll('.tab-btn').forEach(btn => {
             const dataTab = btn.getAttribute('data-tab');
-            const isMatch = (dataTab === normalizedId) ||
-                            (normalizedId === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
-                            (normalizedId === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
-                            (normalizedId === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
-                            (normalizedId === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
+            const isMatch = (dataTab === targetedKey) ||
+                            (targetedKey === 'tab-capex' && (dataTab === 'capital-exp-panel' || dataTab === 'tab-capex')) ||
+                            (targetedKey === 'tab-ledger' && (dataTab === 'investment-panel' || dataTab === 'tab-ledger')) ||
+                            (targetedKey === 'tab-admin' && (dataTab === 'admin-panel' || dataTab === 'tab-admin')) ||
+                            (targetedKey === 'tab-daily-ops' && (dataTab === 'daily-ops-panel' || dataTab === 'tab-daily-ops'));
             if (isMatch) {
                 btn.classList.add('active');
             } else {
@@ -422,47 +424,44 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Explicit 4-container mapping array to handle name variations and prevent simultaneous hiding
-        const panels = [
-            { ids: ['tab-daily-ops', 'daily-ops-panel'], name: 'tab-daily-ops' },
-            { ids: ['tab-capex', 'capital-exp-panel'], name: 'tab-capex' },
-            { ids: ['tab-ledger', 'investment-panel'], name: 'tab-ledger' },
-            { ids: ['tab-admin', 'admin-panel'], name: 'tab-admin' }
-        ];
-
-        // Ensure the routing engine loops through all 4 containers, applies .hidden to three inactive, and removes .hidden and inline display none from active.
-        panels.forEach(panel => {
-            const isActive = (panel.name === normalizedId);
-            panel.ids.forEach(id => {
+        // 2. Loop through and hide everything, then reveal the selected active one
+        Object.keys(tabMapping).forEach(key => {
+            const potentialIds = tabMapping[key];
+            potentialIds.forEach(id => {
                 const el = document.getElementById(id);
-                if (el) {
-                    if (isActive) {
-                        el.classList.remove('hidden');
-                        el.classList.remove('invisible');
-                        el.style.removeProperty('display');
-                        if (el.style.display === 'none') {
-                            el.style.display = '';
-                        }
-                    } else {
-                        el.classList.add('hidden');
-                    }
+                if (el && el.tagName !== 'BUTTON') { // Ensure we don't accidentally hide navigation buttons
+                    el.classList.add('hidden');
+                    el.style.display = 'none'; 
                 }
             });
         });
 
-        // Trigger resource loaders based on active selection (ensuring data fetching executes)
+        // 3. Unhide the specific active content container
+        const activeIds = tabMapping[targetedKey];
+        activeIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.tagName !== 'BUTTON') {
+                el.classList.remove('hidden');
+                el.style.display = ''; // Restore native layout (block/grid)
+            }
+        });
+        
+        console.log("Switched active tab view context to:", targetedKey);
+
+        // 4. Force data loaders directly so rows refresh instantly
         try {
-            if (normalizedId === 'tab-daily-ops') {
+            if (targetedKey === 'tab-daily-ops') {
                 loadShopsList();
                 loadEggSalesList();
                 loadOpexList();
                 loadFinancialReports();
-            } else if (normalizedId === 'tab-capex') {
-                loadCapexLedger();
-            } else if (normalizedId === 'tab-ledger') {
-                fetchInvestmentData();
+            } else if (targetedKey === 'tab-capex') {
+                loadCapexInvoices();
+            } else if (targetedKey === 'tab-ledger') {
+                loadTransactions();
+                fetchAndCalculateLedger();
                 loadDocuments();
-            } else if (normalizedId === 'tab-admin') {
+            } else if (targetedKey === 'tab-admin') {
                 loadAdminUsers();
             }
         } catch (loaderErr) {
