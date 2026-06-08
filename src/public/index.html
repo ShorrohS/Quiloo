@@ -101,7 +101,7 @@
     <div id="app-container" class="app-container w-full max-w-full px-2 sm:px-6 overflow-x-hidden hidden">
         
         <!-- HEADER -->
-        <header class="app-header">
+        <header class="w-full bg-slate-900 p-3 flex flex-row items-center justify-between gap-2 text-xs sm:text-sm">
             <div class="header-branding">
                 <span class="logo-emoji">🍳</span>
                 <div class="logo-text">
@@ -143,10 +143,9 @@
 
         <!-- PERSISTENT TAB NAVIGATION BAR -->
         <div id="app-tabs" class="app-tabs grid grid-cols-3 gap-1 p-1 bg-slate-900 rounded-lg sm:flex sm:flex-row sm:bg-transparent sm:rounded-none">
-            <button class="tab-btn active text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-daily-ops">Daily Operations</button>
-            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-capex">Capital Exp.</button>
-            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" data-tab="tab-ledger">Investment</button>
-            <button class="tab-btn hidden text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" id="tab-btn-admin" data-tab="tab-admin">Admin Panel</button>
+            <button class="tab-btn active text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" id="tab-daily-ops" data-tab="tab-daily-ops">Daily Operations</button>
+            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" id="tab-capex" data-tab="tab-capex">Capital Exp.</button>
+            <button class="tab-btn text-xs sm:text-sm px-1 py-2 sm:px-4 sm:py-2 text-center rounded-md border-none cursor-pointer" id="tab-ledger" data-tab="tab-ledger">Investment</button>
         </div>
 
         <!-- DATABASE CONFIG WARNING BANNER -->
@@ -1173,77 +1172,6 @@
             </section>
                 </div>
             </div>
-
-            <!-- TAB 4: ADMIN USER MANAGEMENT -->
-            <div id="admin-panel" class="tab-content hidden">
-                <div class="tab-grid-layout">
-                    <!-- Form Panel: Create User -->
-                    <div class="glass-panel form-card">
-                        <div class="card-header border-bottom">
-                            <div class="header-icon-title">
-                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-primary);">
-                                    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
-                                </svg>
-                                <h2>Register New User</h2>
-                            </div>
-                        </div>
-                        <form id="admin-create-user-form" class="transaction-form" style="padding-top: 1.25rem;">
-                            <div class="form-group">
-                                <label for="admin-new-username">Username</label>
-                                <input type="text" id="admin-new-username" placeholder="E.g., rohit_operations" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="admin-new-email">Email Address</label>
-                                <input type="email" id="admin-new-email" placeholder="E.g., rohit@example.com" required autocomplete="username">
-                            </div>
-                            <div class="form-group">
-                                <label for="admin-new-password">Password (Min. 6 chars)</label>
-                                <input type="password" id="admin-new-password" placeholder="••••••••" required autocomplete="new-password">
-                            </div>
-                            <div class="form-group">
-                                <label for="admin-new-role">Assign User Role</label>
-                                <select id="admin-new-role" required>
-                                    <option value="Business_User" selected>Business_User (Restricted data-entry only)</option>
-                                    <option value="Admin">Admin (Full write & configuration access)</option>
-                                </select>
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-block animate-shine" style="margin-top: 0.5rem;">Create Account</button>
-                        </form>
-                    </div>
-                    
-                    <!-- Table Panel: User Management -->
-                    <div class="glass-panel list-card flex-grow-card" style="height: auto;">
-                        <div class="card-header border-bottom">
-                            <div class="header-icon-title">
-                                <svg class="icon header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M17 21v-2a4 4 0 0 0-3-3.87"/><path d="M9 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><circle cx="19" cy="11" r="2"/>
-                                </svg>
-                                <h2>Manage Access Profiles</h2>
-                            </div>
-                            <span id="admin-users-count" class="count-badge">0 users</span>
-                        </div>
-                        
-                        <div class="table-container scrollable-x scrollable-y" style="max-height: 480px; padding: 1rem;">
-                            <div class="users-table-wrapper">
-                                <table class="users-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Username</th>
-                                            <th>Email</th>
-                                            <th>Role</th>
-                                            <th style="width: 150px; text-align: right;">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="admin-users-list">
-                                        <!-- Dynamic items -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
         </main>
 
         <!-- FOOTER -->

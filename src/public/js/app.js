@@ -131,6 +131,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     const { data: { session } } = await supabase.auth.getSession();
                     if (session) {
                         await handleUserSession(session);
+                    } else {
+                        // If no session from Supabase, but we have a real JWT cached, clear it
+                        if (authToken && authToken !== 'mock-user-token' && authToken !== 'mock-admin-token') {
+                            console.log('⚠️ [Supabase Auth] Session is null and cached token is a real JWT. Session expired. Clearing session.');
+                            currentUser = null;
+                            authToken = null;
+                            localStorage.removeItem('authToken');
+                            localStorage.removeItem('currentUser');
+                            
+                            // Stop loaders
+                            const txLoading = document.getElementById('tx-loading-indicator');
+                            const docLoad = document.getElementById('doc-loading');
+                            if (txLoading) txLoading.classList.add('hidden');
+                            if (docLoad) docLoad.classList.add('hidden');
+                            
+                            updateUIState(false);
+                        }
                     }
                 } catch (sessionErr) {
                     console.warn('⚠️ Error getting initial session:', sessionErr);
@@ -150,7 +167,17 @@ document.addEventListener('DOMContentLoaded', () => {
                             localStorage.removeItem('currentUser');
                             updateUIState(false);
                         } else {
-                            console.log('ℹ️ [Supabase Auth] Session is null or loading. Keeping cached session.');
+                            // If session is null (expired or loading), and cached token is a real JWT, clear it
+                            if (authToken && authToken !== 'mock-user-token' && authToken !== 'mock-admin-token') {
+                                console.log('⚠️ [Supabase Auth] Auth state change session is null. Clearing expired cached token.');
+                                currentUser = null;
+                                authToken = null;
+                                localStorage.removeItem('authToken');
+                                localStorage.removeItem('currentUser');
+                                updateUIState(false);
+                            } else {
+                                console.log('ℹ️ [Supabase Auth] Session is null or loading. Keeping cached session.');
+                            }
                         }
                     } catch (e) {
                         console.error('⚠️ [Auth State Change] Exception in state listener:', e);
@@ -363,8 +390,43 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch(url, options);
             const contentType = response.headers.get('content-type');
+            
+            // Check for explicit 403 Forbidden status immediately
+            if (response.status === 403) {
+                console.warn('🔑 Session expired (403 Forbidden). Clearing credentials and redirecting.');
+                currentUser = null;
+                authToken = null;
+                localStorage.removeItem('authToken');
+                localStorage.removeItem('adminToken');
+                localStorage.removeItem('currentUser');
+                alert("Session expired, please log in again");
+                updateUIState(false);
+                throw new Error('Session expired, please log in again');
+            }
+
             if (contentType && contentType.includes('application/json')) {
                 const data = await response.json();
+                
+                // Also check if JSON body payload indicates an auth error
+                const isAuthError = data && data.success === false && data.error && 
+                                    (data.error.includes('Session expired') || 
+                                     data.error.includes('expired or invalid') || 
+                                     data.error.includes('invalid token') || 
+                                     data.error.includes('JWT expired') || 
+                                     data.error.includes('Unauthorized'));
+                                     
+                if (isAuthError) {
+                    console.warn('🔑 Auth error payload intercepted. Clearing credentials and redirecting.');
+                    currentUser = null;
+                    authToken = null;
+                    localStorage.removeItem('authToken');
+                    localStorage.removeItem('adminToken');
+                    localStorage.removeItem('currentUser');
+                    alert("Session expired, please log in again");
+                    updateUIState(false);
+                    throw new Error((data && data.error) || 'Session expired, please log in again');
+                }
+
                 if (!response.ok || (data && data.success === false)) {
                     throw new Error((data && data.error) || `Server error (Status ${response.status})`);
                 }
@@ -398,62 +460,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- TAB ROUTING ENGINE ---
     function switchTab(clickedTabId) {
-        const panelMapping = {
+        const mappings = {
             'tab-daily-ops': 'daily-ops-panel',
-            'tab-capex':     'capex-panel',
-            'tab-ledger':    'ledger-panel',
-            'tab-admin':     'admin-panel'
+            'tab-capex': 'capex-panel',
+            'tab-ledger': 'ledger-panel'
         };
-
-        // Normalize: accept tab key ('tab-capex') OR panel ID ('capex-panel')
-        const targetedKey = Object.keys(panelMapping).find(key =>
-            key === clickedTabId || panelMapping[key] === clickedTabId
-        ) || 'tab-daily-ops';
-
-        // Update global tracker so future switchTab(activeTab) stays on current tab
-        activeTab = targetedKey;
-
-        // Toggle panel visibility and button active states
-        Object.keys(panelMapping).forEach(tabKey => {
-            const panelEl = document.getElementById(panelMapping[tabKey]);
-            const btnEl   = document.querySelector(`[data-tab="${tabKey}"]`);
-
-            if (panelEl) {
-                if (tabKey === targetedKey) {
-                    panelEl.classList.remove('hidden');
+        
+        let activeKey = Object.keys(mappings).find(key => clickedTabId.includes(key.replace('tab-', ''))) || 'tab-daily-ops';
+        
+        activeTab = activeKey;
+        
+        Object.keys(mappings).forEach(btnId => {
+            const panel = document.getElementById(mappings[btnId]);
+            const btn = document.getElementById(btnId);
+            if (panel) {
+                if (btnId === activeKey) {
+                    panel.style.setProperty('display', 'block', 'important');
+                    if (btn) btn.classList.add('active', 'active-tab-style');
                 } else {
-                    panelEl.classList.add('hidden');
-                }
-            }
-            if (btnEl) {
-                if (tabKey === targetedKey) {
-                    btnEl.classList.add('active');
-                } else {
-                    btnEl.classList.remove('active');
+                    panel.style.setProperty('display', 'none', 'important');
+                    if (btn) btn.classList.remove('active', 'active-tab-style');
                 }
             }
         });
 
-        console.log('[Tab] Switched to:', targetedKey);
-
-        // Fire data loaders for the active tab
-        try {
-            if (targetedKey === 'tab-daily-ops') {
-                if (typeof loadShopsList === 'function') loadShopsList();
-                if (typeof loadEggSalesList === 'function') loadEggSalesList();
-                if (typeof loadOpexList === 'function') loadOpexList();
-                if (typeof loadFinancialReports === 'function') loadFinancialReports();
-            } else if (targetedKey === 'tab-capex') {
-                if (typeof loadCapexInvoices === 'function') loadCapexInvoices();
-            } else if (targetedKey === 'tab-ledger') {
-                if (typeof loadTransactions === 'function') loadTransactions();
-                if (typeof fetchAndCalculateLedger === 'function') fetchAndCalculateLedger();
-                if (typeof loadDocuments === 'function') loadDocuments();
-            } else if (targetedKey === 'tab-admin') {
-                if (typeof loadAdminUsers === 'function') loadAdminUsers();
-            }
-        } catch (loaderErr) {
-            console.error('[Tab] Data loader error:', loaderErr);
+        // Run loaders safely for the activated tab view
+        if (activeKey === 'tab-daily-ops') {
+            if (typeof loadShopsList === 'function') loadShopsList();
+            if (typeof loadEggSalesList === 'function') loadEggSalesList();
+            if (typeof loadOpexList === 'function') loadOpexList();
+            if (typeof loadFinancialReports === 'function') loadFinancialReports();
+        }
+        if (activeKey === 'tab-capex' && typeof loadCapexInvoices === 'function') loadCapexInvoices();
+        if (activeKey === 'tab-ledger') {
+            if (typeof loadTransactions === 'function') loadTransactions();
+            if (typeof fetchAndCalculateLedger === 'function') fetchAndCalculateLedger();
+            if (typeof loadDocuments === 'function') loadDocuments();
         }
     }
 
@@ -512,11 +554,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const appTabs = document.getElementById('app-tabs');
             // Apply global visual permission modifications
             if (currentUser.role === 'Admin') {
-                tabBtnAdmin.classList.remove('hidden');
-                if (appTabs) {
-                    appTabs.classList.remove('grid-cols-3');
-                    appTabs.classList.add('grid-cols-4');
-                }
+                if (tabBtnAdmin) tabBtnAdmin.classList.remove('hidden');
                 tabLedgerReadonlyBanner.classList.add('hidden');
 
                 // Unlock forms and configurations on Tab 3
@@ -549,11 +587,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 readOnlyBanner.style.borderColor = 'rgba(16, 185, 129, 0.2)';
             } else {
                 // Restricted permissions for Business_User role
-                tabBtnAdmin.classList.add('hidden');
-                if (appTabs) {
-                    appTabs.classList.remove('grid-cols-4');
-                    appTabs.classList.add('grid-cols-3');
-                }
+                if (tabBtnAdmin) tabBtnAdmin.classList.add('hidden');
                 tabLedgerReadonlyBanner.classList.remove('hidden');
 
                 // Lock Tab 3 forms, deletes and document mutations
@@ -2697,32 +2731,50 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- INITIAL BOOTSTRAP ---
-    initializeDates();
-    checkDbStatus();
-    
-    // Call initialization functions immediately using cached session or fallback guest
-    if (!isLoggedOut) {
-        updateUIState(true);
-    } else {
-        updateUIState(false);
+    async function bootstrap() {
+        initializeDates();
+        checkDbStatus();
+        
+        try {
+            // Wait for Supabase to resolve the session asynchronously
+            await initSupabase();
+            await loadAdminConfig().catch(err => console.warn('⚠️ loadAdminConfig failed:', err));
+            
+            const hasSession = !!authToken && !!currentUser;
+            if (hasSession && !isLoggedOut) {
+                updateUIState(true);
+                
+                // Run core rendering loaders now that authentication is verified
+                try {
+                    console.log('⚡ Running core rendering loaders after session verification...');
+                    await Promise.all([
+                        loadTransactions().catch(err => console.warn('⚠️ loadTransactions failed:', err)),
+                        loadCapexInvoices().catch(err => console.warn('⚠️ loadCapexInvoices failed:', err)),
+                        fetchAndCalculateLedger().catch(err => console.warn('⚠️ fetchAndCalculateLedger failed:', err))
+                    ]);
+                } catch (bootLoaderErr) {
+                    console.warn('⚠️ Core loaders failed:', bootLoaderErr);
+                }
+            } else {
+                currentUser = null;
+                authToken = null;
+                localStorage.removeItem('authToken');
+                localStorage.removeItem('adminToken');
+                localStorage.removeItem('currentUser');
+                updateUIState(false);
+            }
+        } catch (err) {
+            console.warn('⚠️ initSupabase / bootstrap failed:', err);
+            currentUser = null;
+            authToken = null;
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('currentUser');
+            updateUIState(false);
+        }
     }
-    
-    // Call core rendering loaders immediately to prevent blank screens on boot
-    try {
-        console.log('⚡ Running immediate core rendering loaders...');
-        loadTransactions().catch(err => console.warn('⚠️ loadTransactions failed:', err));
-        loadCapexInvoices().catch(err => console.warn('⚠️ loadCapexInvoices failed:', err));
-        fetchAndCalculateLedger().catch(err => console.warn('⚠️ fetchAndCalculateLedger failed:', err));
-    } catch (bootLoaderErr) {
-        console.warn('⚠️ Immediate boot loaders failed:', bootLoaderErr);
-    }
-    
-    // Initialize Supabase in background
-    initSupabase().then(() => {
-        loadAdminConfig().catch(err => console.warn('⚠️ loadAdminConfig failed:', err));
-    }).catch(err => {
-        console.warn('⚠️ initSupabase failed:', err);
-    });
+
+    bootstrap();
 });
 
 // Theme Persistence Management Engine

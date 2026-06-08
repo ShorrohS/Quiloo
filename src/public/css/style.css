@@ -45,6 +45,7 @@ body {
     line-height: 1.5;
     min-height: 100vh;
     overflow-x: hidden;
+    overflow-y: auto;
     position: relative;
     padding: 12px;
 }
@@ -60,6 +61,7 @@ body {
     flex-direction: column;
     gap: 1.5rem;
     min-height: 100vh;
+    overflow-y: auto;
 }
 
 .pwa-install-banner {
@@ -1507,31 +1509,6 @@ body {
         grid-column: span 1 !important;
     }
 
-    .app-header {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: 12px !important;
-        width: 100% !important;
-    }
-
-    .header-branding {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        text-align: center !important;
-        gap: 8px !important;
-        width: 100% !important;
-    }
-
-    .header-actions {
-        display: flex !important;
-        flex-direction: column !important;
-        width: 100% !important;
-        gap: 12px !important;
-        align-items: stretch !important;
-        justify-content: center !important;
-    }
 
     .db-status-badge {
         width: 100% !important;
@@ -1880,7 +1857,6 @@ body {
 
 .controls-wrapper,
 .form-group-row,
-.header-actions,
 .card-header,
 .kpi-card,
 .tx-item,
@@ -1939,7 +1915,6 @@ body {
 
     .controls-wrapper,
     .form-group-row,
-    .header-actions,
     .card-header,
     .kpi-card,
     .tx-item,
