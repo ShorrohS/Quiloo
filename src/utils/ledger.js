@@ -57,28 +57,24 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
     let currentPrincipal = 0;
     let cumulativeInterest = 0;
 
-    // Helper to apply transaction with cross-allocation rules
+    // Helper to apply transaction with strict decoupling (no cross-allocation)
     function applyTransaction(tx) {
         const amountVal = Number(tx.amount);
         if (tx.type === 'disbursement') {
             currentPrincipal += amountVal;
         } else if (tx.type === 'repayment') {
+            // Principal repayments are the ONLY transaction type allowed to diminish principal
             if (currentPrincipal >= amountVal) {
                 currentPrincipal -= amountVal;
             } else {
-                // Excess repayment goes to reduce interest
-                const excess = amountVal - currentPrincipal;
-                currentPrincipal = 0;
-                cumulativeInterest -= excess;
+                currentPrincipal = 0; // Floor at zero, do not bleed cross-allocations
             }
         } else if (tx.type === 'interest_payment') {
+            // Interest payments strictly diminish cumulative interest pool
             if (cumulativeInterest >= amountVal) {
                 cumulativeInterest -= amountVal;
             } else {
-                // Excess interest payment goes to reduce principal
-                const excess = amountVal - cumulativeInterest;
-                cumulativeInterest = 0;
-                currentPrincipal -= excess;
+                cumulativeInterest = 0; // Clear out accrued interest, completely ignore principal impact
             }
         }
     }
