@@ -26,10 +26,9 @@ const capexSseClients = new Set();
 async function setupSupabaseStorage() {
     const dbStatus = db.getStatus();
     if (dbStatus.dbType === 'supabase') {
-        const { createClient } = require('@supabase/supabase-js');
         try {
             console.log('📦 Setting up Supabase Storage Bucket...');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { error } = await supabaseClient.storage.createBucket('quiloo-files', {
                 public: true,
                 fileSizeLimit: 10485760 // 10MB
@@ -73,11 +72,16 @@ db.initializeDatabase().then(() => {
 
 // Middleware to verify Auth Token (supports Supabase JWT, local Postgres tokens, and Mock Demo tokens)
 async function verifyAuthToken(req, res, next) {
-    const authHeader = req.headers['authorization'];
+    const authHeader = req.headers['authorization'] || req.headers['Authorization'];
     if (!authHeader) {
         return res.status(401).json({ success: false, error: 'Access denied. No authentication token provided.' });
     }
-    const token = authHeader.replace('Bearer ', '').trim();
+    
+    const parts = authHeader.split(/\s+/);
+    if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') {
+        return res.status(401).json({ success: false, error: 'Access denied. Invalid token format.' });
+    }
+    const token = parts[1];
 
     // Check if token is a demo/mock token
     if (token === 'mock-admin-token') {
@@ -92,18 +96,17 @@ async function verifyAuthToken(req, res, next) {
 
     const dbStatus = db.getStatus();
     if (dbStatus.dbType === 'supabase') {
-        const { createClient } = require('@supabase/supabase-js');
         try {
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data: { user }, error } = await supabaseClient.auth.getUser(token);
             if (error || !user) {
-                return res.status(403).json({ success: false, error: 'Session expired or invalid. Please login again.' });
+                return res.status(401).json({ success: false, error: 'Session expired or invalid. Please login again.' });
             }
             req.user = user;
             req.role = await db.getProfileRole(user.id);
             return next();
         } catch (err) {
-            return res.status(500).json({ success: false, error: 'Token verification failed: ' + err.message });
+            return res.status(401).json({ success: false, error: 'Token verification failed: ' + err.message });
         }
     } else if (dbStatus.dbType === 'postgres') {
         if (sessionTokens.has(token)) {
@@ -129,7 +132,7 @@ async function verifyAuthToken(req, res, next) {
         return next();
     }
 
-    return res.status(403).json({ success: false, error: 'Session expired or invalid.' });
+    return res.status(401).json({ success: false, error: 'Session expired or invalid.' });
 }
 
 // Middleware to restrict access to Admins only
@@ -293,7 +296,7 @@ app.get('/api/ledger', verifyAuthToken, async (req, res) => {
             const agreementMidnight = new Date(agreementEndDate);
             agreementMidnight.setHours(0, 0, 0, 0);
 
-            const remainingDays = Math.ceil((agreementMidnight.getTime() - targetDateMidnight.getTime()) / (1000 * 60 * 60 * 24));
+            const remainingDays = Math.round((Date.UTC(agreementMidnight.getFullYear(), agreementMidnight.getMonth(), agreementMidnight.getDate()) - Date.UTC(targetDateMidnight.getFullYear(), targetDateMidnight.getMonth(), targetDateMidnight.getDate())) / (1000 * 60 * 60 * 24));
             
             if (remainingDays > 0) {
                 const dailyRate = interestRate / 365.25;
@@ -367,8 +370,7 @@ app.post('/api/auth/login', async (req, res) => {
 
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
 
@@ -584,8 +586,7 @@ app.post('/api/documents/upload', verifyAdminOnly, async (req, res) => {
         let filePath = `vault/${Date.now()}_${filename}`;
 
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             
             const { error } = await supabaseClient.storage
                 .from('quiloo-files')
@@ -627,8 +628,7 @@ app.delete('/api/documents/:id', verifyAdminOnly, async (req, res) => {
 
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             await supabaseClient.storage
                 .from('quiloo-files')
                 .remove([deletedDoc.file_path]);
@@ -719,8 +719,7 @@ app.get('/api/admin/users', verifyAdminOnly, async (req, res) => {
     try {
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data, error } = await supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
             if (error) throw error;
             return res.json({ success: true, users: data });
@@ -745,8 +744,7 @@ app.post('/api/admin/users/create', verifyAdminOnly, async (req, res) => {
 
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             
             // Standard Auth Admin API creation
             const { data, error } = await supabaseClient.auth.admin.createUser({
@@ -805,8 +803,7 @@ app.post('/api/admin/users/reset-password', verifyAdminOnly, async (req, res) =>
 
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { error } = await supabaseClient.auth.admin.updateUserById(userId, {
                 password: newPassword
             });
@@ -834,8 +831,7 @@ app.delete('/api/admin/users/:id', verifyAdminOnly, async (req, res) => {
         const { id } = req.params;
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { error } = await supabaseClient.auth.admin.deleteUser(id);
             if (error) throw error;
             await supabaseClient.from('profiles').delete().eq('id', id);
@@ -896,8 +892,7 @@ app.put('/api/shops/:id', verifyAuthToken, async (req, res) => {
         // Security check: Only Admin or Owner can edit
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data: shop } = await supabaseClient.from('shops').select('user_id').eq('id', id).single();
             if (shop && shop.user_id !== req.user.id && req.role !== 'Admin') {
                 return res.status(403).json({ success: false, error: 'Access denied. You do not own this shop profile.' });
@@ -929,8 +924,7 @@ app.delete('/api/shops/:id', verifyAuthToken, async (req, res) => {
         // Security check: Only Admin or Owner can delete
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data: shop } = await supabaseClient.from('shops').select('user_id').eq('id', id).single();
             if (shop && shop.user_id !== req.user.id && req.role !== 'Admin') {
                 return res.status(403).json({ success: false, error: 'Access denied. You do not own this shop profile.' });
@@ -995,8 +989,7 @@ app.delete('/api/daily-egg-sales/:id', verifyAuthToken, async (req, res) => {
         // Security check
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data: sale } = await supabaseClient.from('daily_egg_sales').select('user_id').eq('id', id).single();
             if (sale && sale.user_id !== req.user.id && req.role !== 'Admin') {
                 return res.status(403).json({ success: false, error: 'Access denied. You do not own this sales record.' });
@@ -1057,8 +1050,7 @@ app.delete('/api/daily-opex/:id', verifyAuthToken, async (req, res) => {
         // Security check
         const dbStatus = db.getStatus();
         if (dbStatus.dbType === 'supabase') {
-            const { createClient } = require('@supabase/supabase-js');
-            const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+            const supabaseClient = db.supabase;
             const { data: opex } = await supabaseClient.from('daily_opex').select('user_id').eq('id', id).single();
             if (opex && opex.user_id !== req.user.id && req.role !== 'Admin') {
                 return res.status(403).json({ success: false, error: 'Access denied. You do not own this opex record.' });
@@ -1145,8 +1137,7 @@ app.post('/api/capex-ledger', verifyAuthToken, async (req, res) => {
             let filePath = `invoices/${Date.now()}_${filename}`;
 
             if (dbStatus.dbType === 'supabase') {
-                const { createClient } = require('@supabase/supabase-js');
-                const supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+                const supabaseClient = db.supabase;
                 const { error } = await supabaseClient.storage
                     .from('invoices')
                     .upload(filePath, fileBuffer, { contentType, upsert: true });

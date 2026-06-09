@@ -49,6 +49,14 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let supabase = null;
 
+    function getAuthToken() {
+        return authToken || localStorage.getItem('authToken') || localStorage.getItem('adminToken') || localStorage.getItem('token') || sessionStorage.getItem('token') || '';
+    }
+
+    function getAuthToken() {
+        return authToken || localStorage.getItem('authToken') || localStorage.getItem('adminToken') || localStorage.getItem('token') || sessionStorage.getItem('token') || '';
+    }
+
     async function handleUserSession(session) {
         try {
             if (session && session.user) {
@@ -391,9 +399,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(url, options);
             const contentType = response.headers.get('content-type');
             
-            // Check for explicit 403 Forbidden status immediately
-            if (response.status === 403) {
-                console.warn('🔑 Session expired (403 Forbidden). Clearing credentials and redirecting.');
+            // Check for explicit 401 Unauthorized status immediately
+            if (response.status === 401) {
+                console.warn('🔑 Session expired (401 Unauthorized). Clearing credentials and redirecting.');
                 currentUser = null;
                 authToken = null;
                 localStorage.removeItem('authToken');
@@ -407,25 +415,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (contentType && contentType.includes('application/json')) {
                 const data = await response.json();
                 
-                // Also check if JSON body payload indicates an auth error
-                const isAuthError = data && data.success === false && data.error && 
-                                    (data.error.includes('Session expired') || 
-                                     data.error.includes('expired or invalid') || 
-                                     data.error.includes('invalid token') || 
-                                     data.error.includes('JWT expired') || 
-                                     data.error.includes('Unauthorized'));
-                                     
-                if (isAuthError) {
-                    console.warn('🔑 Auth error payload intercepted. Clearing credentials and redirecting.');
-                    currentUser = null;
-                    authToken = null;
-                    localStorage.removeItem('authToken');
-                    localStorage.removeItem('adminToken');
-                    localStorage.removeItem('currentUser');
-                    alert("Session expired, please log in again");
-                    updateUIState(false);
-                    throw new Error((data && data.error) || 'Session expired, please log in again');
-                }
+
 
                 if (!response.ok || (data && data.success === false)) {
                     throw new Error((data && data.error) || `Server error (Status ${response.status})`);
@@ -705,7 +695,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const data = await safeFetchJson(`/api/reports/financials?startDate=${startDate}&endDate=${endDate}`, {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
 
             if (data.success) {
@@ -829,7 +819,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadAdminConfig() {
         try {
             const data = await safeFetchJson('/api/admin/config', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             if (data.config) {
                 const conf = data.config;
@@ -858,7 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({ start_date, end_date, interest_rate })
             });
@@ -879,7 +869,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const data = await safeFetchJson('/api/transactions', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             txLoadingIndicator.classList.add('hidden');
 
@@ -958,7 +948,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/transactions/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
 
             await loadTransactions();
@@ -990,7 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const data = await safeFetchJson(url, {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
 
             updateKpis(data.summary);
@@ -1017,7 +1007,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const data = await safeFetchJson('/api/documents', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             docLoading.classList.add('hidden');
 
@@ -1176,7 +1166,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({
                     filename: file.name,
@@ -1214,7 +1204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/documents/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
 
             await loadDocuments();
@@ -1250,7 +1240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadShopsList() {
         try {
             const data = await safeFetchJson('/api/shops', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             shopsList = data.shops || [];
             renderShops();
@@ -1355,7 +1345,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/shops/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             loadShopsList();
             loadEggSalesList(); // Reload sales since deletion cascades
@@ -1369,7 +1359,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadEggSalesList() {
         try {
             const data = await safeFetchJson('/api/daily-egg-sales', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             salesList = data.daily_egg_sales || [];
             renderEggSalesTable();
@@ -1422,7 +1412,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         try {
                             await safeFetchJson(`/api/daily-egg-sales/${sale.id}`, {
                                 method: 'DELETE',
-                                headers: { 'Authorization': `Bearer ${authToken}` }
+                                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
                             });
                             loadEggSalesList();
                             loadFinancialReports();
@@ -1441,7 +1431,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadOpexList() {
         try {
             const data = await safeFetchJson('/api/daily-opex', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             opexList = data.daily_opex || [];
             renderOpexTable();
@@ -1488,7 +1478,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         try {
                             await safeFetchJson(`/api/daily-opex/${op.id}`, {
                                 method: 'DELETE',
-                                headers: { 'Authorization': `Bearer ${authToken}` }
+                                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
                             });
                             loadOpexList();
                             loadFinancialReports();
@@ -1648,7 +1638,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({ workflow_status: status })
             });
@@ -1670,7 +1660,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             await safeFetchJson(`/api/capex-ledger/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             alert('Capex entry deleted successfully!');
             await loadCapexInvoices();
@@ -1689,7 +1679,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const data = await safeFetchJson('/api/capex-ledger', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             capexTableBody.innerHTML = '';
 
@@ -1796,11 +1786,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadAdminUsers() {
         const usersList = document.getElementById('admin-users-list');
         const usersCount = document.getElementById('admin-users-count');
+        if (!usersList) return;
         usersList.innerHTML = `<tr><td colspan="4" class="text-right" style="text-align:center;">Loading users profiles...</td></tr>`;
 
         try {
             const data = await safeFetchJson('/api/admin/users', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
+                headers: { 'Authorization': `Bearer ${getAuthToken()}` }
             });
             usersList.innerHTML = '';
 
@@ -1844,7 +1835,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 method: 'POST',
                                 headers: {
                                     'Content-Type': 'application/json',
-                                    'Authorization': `Bearer ${authToken}`
+                                    'Authorization': `Bearer ${getAuthToken()}`
                                 },
                                 body: JSON.stringify({ userId: user.id, newPassword: newPassword.trim() })
                             });
@@ -1862,7 +1853,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 try {
                                     await safeFetchJson(`/api/admin/users/${user.id}`, {
                                         method: 'DELETE',
-                                        headers: { 'Authorization': `Bearer ${authToken}` }
+                                        headers: { 'Authorization': `Bearer ${getAuthToken()}` }
                                     });
                                     loadAdminUsers();
                                 } catch (err) {
@@ -1918,10 +1909,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Populate chronological daily ledger
     function populateLedgerTable(ledger) {
-        ledgerTableBody.innerHTML = '';
-        ledgerCardsMobile.innerHTML = '';
-
         if (!ledger || ledger.length === 0) {
+            ledgerTableBody.innerHTML = '';
+            ledgerCardsMobile.innerHTML = '';
             ledgerRowsBadge.innerText = '0 days';
             ledgerEmptyState.classList.remove('hidden');
             ledgerCardsMobile.classList.add('hidden');
@@ -1938,60 +1928,72 @@ document.addEventListener('DOMContentLoaded', () => {
             ledgerCardsMobile.classList.add('hidden');
         }
 
+        let tableHtml = '';
+        let cardsHtml = '';
+
         ledger.forEach(row => {
-            // 1. Render Desktop Table Row
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td><strong>${row.date}</strong></td>
-                <td class="text-right">${formatMoney(row.basePrincipal)}</td>
-                <td class="text-right" style="color: var(--accent-warning); font-family: monospace;">₹${row.dailyInterestAccrued.toFixed(4)}</td>
-                <td class="text-right" style="color: var(--accent-warning);">${formatMoney(row.cumulativeInterestAccrued)}</td>
-                <td class="text-right" style="font-weight: 700; color: var(--accent-primary);">${formatMoney(row.totalOutstandingLiability)}</td>
-            `;
-            ledgerTableBody.appendChild(tr);
-
-            // 2. Render Mobile Collapsible Card
-            const card = document.createElement('div');
-            card.className = 'mobile-ledger-card';
-            card.innerHTML = `
-                <div class="mobile-ledger-card-header">
-                    <span class="date-text">${row.date}</span>
-                    <div class="header-right">
-                        <span class="liability-text">${formatMoney(row.totalOutstandingLiability)}</span>
-                        <span class="card-toggle-arrow">
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
-                                <polyline points="6 9 12 15 18 9"/>
-                            </svg>
-                        </span>
-                    </div>
-                </div>
-                <div class="mobile-ledger-card-details hidden">
-                    <div class="detail-row">
-                        <span class="label">Principal Base</span>
-                        <span class="val">${formatMoney(row.basePrincipal)}</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="label">Daily Accrued Interest</span>
-                        <span class="val interest">₹${row.dailyInterestAccrued.toFixed(4)}</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="label">Cumulative Accrued Interest</span>
-                        <span class="val interest">${formatMoney(row.cumulativeInterestAccrued)}</span>
-                    </div>
-                </div>
+            // 1. Accumulate Desktop Table Row HTML
+            tableHtml += `
+                <tr>
+                    <td><strong>${row.date}</strong></td>
+                    <td class="text-right">${formatMoney(row.basePrincipal)}</td>
+                    <td class="text-right" style="color: var(--accent-warning); font-family: monospace;">₹${row.dailyInterestAccrued.toFixed(4)}</td>
+                    <td class="text-right" style="color: var(--accent-warning);">${formatMoney(row.cumulativeInterestAccrued)}</td>
+                    <td class="text-right" style="font-weight: 700; color: var(--accent-primary);">${formatMoney(row.totalOutstandingLiability)}</td>
+                </tr>
             `;
 
-            card.addEventListener('click', () => {
+            // 2. Accumulate Mobile Collapsible Card HTML
+            cardsHtml += `
+                <div class="mobile-ledger-card">
+                    <div class="mobile-ledger-card-header">
+                        <span class="date-text">${row.date}</span>
+                        <div class="header-right">
+                            <span class="liability-text">${formatMoney(row.totalOutstandingLiability)}</span>
+                            <span class="card-toggle-arrow">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
+                                    <polyline points="6 9 12 15 18 9"/>
+                                </svg>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="mobile-ledger-card-details hidden">
+                        <div class="detail-row">
+                            <span class="label">Principal Base</span>
+                            <span class="val">${formatMoney(row.basePrincipal)}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="label">Daily Accrued Interest</span>
+                            <span class="val interest">₹${row.dailyInterestAccrued.toFixed(4)}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="label">Cumulative Accrued Interest</span>
+                            <span class="val interest">${formatMoney(row.cumulativeInterestAccrued)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        ledgerTableBody.innerHTML = tableHtml;
+        ledgerCardsMobile.innerHTML = cardsHtml;
+    }
+
+    // Setup event delegation for mobile ledger card collapsible toggles
+    if (ledgerCardsMobile) {
+        ledgerCardsMobile.addEventListener('click', (e) => {
+            const card = e.target.closest('.mobile-ledger-card');
+            if (card) {
                 const details = card.querySelector('.mobile-ledger-card-details');
                 const isExpanded = card.classList.toggle('expanded');
-                if (isExpanded) {
-                    details.classList.remove('hidden');
-                } else {
-                    details.classList.add('hidden');
+                if (details) {
+                    if (isExpanded) {
+                        details.classList.remove('hidden');
+                    } else {
+                        details.classList.add('hidden');
+                    }
                 }
-            });
-
-            ledgerCardsMobile.appendChild(card);
+            }
         });
     }
 
@@ -2302,7 +2304,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
+                        'Authorization': `Bearer ${getAuthToken()}`
                     },
                     body: JSON.stringify(payload)
                 });
@@ -2312,7 +2314,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
+                        'Authorization': `Bearer ${getAuthToken()}`
                     },
                     body: JSON.stringify(payload)
                 });
@@ -2350,7 +2352,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
+                        'Authorization': `Bearer ${getAuthToken()}`
                     },
                     body: JSON.stringify({
                         date: dateVal,
@@ -2371,7 +2373,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
+                        'Authorization': `Bearer ${getAuthToken()}`
                     },
                     body: JSON.stringify({
                         date: dateVal,
@@ -2466,7 +2468,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({
                     date,
@@ -2496,7 +2498,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 6. Tab 4 Submit Administrative Create User Account
     const adminCreateUserForm = document.getElementById('admin-create-user-form');
-    adminCreateUserForm.addEventListener('submit', async (e) => {
+    if (adminCreateUserForm) {
+        adminCreateUserForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const username = document.getElementById('admin-new-username').value.trim();
         const email = document.getElementById('admin-new-email').value.trim();
@@ -2508,7 +2511,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({ email, password, role, username })
             });
@@ -2520,8 +2523,7 @@ document.addEventListener('DOMContentLoaded', () => {
             alert('Failed to create account: ' + err.message);
         }
     });
-
-    // --- LEGACY EVENT LISTENERS (MAINTAINED) ---
+    }
 
     // Save configurations
     btnSaveSettings.addEventListener('click', saveAdminConfig);
@@ -2559,7 +2561,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
+                    'Authorization': `Bearer ${getAuthToken()}`
                 },
                 body: JSON.stringify({ type, amount, date, notes })
             });

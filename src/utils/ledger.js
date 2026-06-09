@@ -41,12 +41,47 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
         return [];
     }
 
-    // Sort transactions by date ascending
-    const sortedTransactions = [...transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+    // Sort transactions by date ascending, then ID ascending
+    const sortedTransactions = [...transactions].sort((a, b) => {
+        const dateA = new Date(a.date);
+        const dateB = new Date(b.date);
+        if (dateA.getTime() !== dateB.getTime()) {
+            return dateA - dateB;
+        }
+        if (a.id && b.id && typeof a.id === 'number' && typeof b.id === 'number') {
+            return a.id - b.id;
+        }
+        return 0;
+    });
     
     let currentPrincipal = 0;
     let cumulativeInterest = 0;
-    const ledger = [];
+
+    // Helper to apply transaction with cross-allocation rules
+    function applyTransaction(tx) {
+        const amountVal = Number(tx.amount);
+        if (tx.type === 'disbursement') {
+            currentPrincipal += amountVal;
+        } else if (tx.type === 'repayment') {
+            if (currentPrincipal >= amountVal) {
+                currentPrincipal -= amountVal;
+            } else {
+                // Excess repayment goes to reduce interest
+                const excess = amountVal - currentPrincipal;
+                currentPrincipal = 0;
+                cumulativeInterest -= excess;
+            }
+        } else if (tx.type === 'interest_payment') {
+            if (cumulativeInterest >= amountVal) {
+                cumulativeInterest -= amountVal;
+            } else {
+                // Excess interest payment goes to reduce principal
+                const excess = amountVal - cumulativeInterest;
+                cumulativeInterest = 0;
+                currentPrincipal -= excess;
+            }
+        }
+    }
     
     // Group transactions by formatted date string to handle multiple transactions per day cleanly
     const transactionsByDate = {};
@@ -71,6 +106,16 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
     startDate.setHours(0, 0, 0, 0);
     currentDate.setHours(0, 0, 0, 0);
 
+    // Pre-process any transactions strictly before the start date to baseline principal and interest
+    sortedTransactions.forEach(tx => {
+        const txDate = new Date(tx.date);
+        txDate.setHours(0, 0, 0, 0);
+        if (txDate < startDate) {
+            applyTransaction(tx);
+        }
+    });
+
+    const ledger = [];
     const iterationDate = new Date(startDate);
 
     while (iterationDate <= currentDate) {
@@ -81,14 +126,7 @@ function calculateLedger(transactions, interestRate = 0.14, currentDate = new Da
         // Apply any transactions for the current day
         if (transactionsByDate[dateStr]) {
             transactionsByDate[dateStr].forEach(tx => {
-                const amountVal = Number(tx.amount);
-                if (tx.type === 'disbursement') {
-                    currentPrincipal += amountVal;
-                } else if (tx.type === 'repayment') {
-                    currentPrincipal -= amountVal;
-                } else if (tx.type === 'interest_payment') {
-                    cumulativeInterest -= amountVal;
-                }
+                applyTransaction(tx);
             });
         }
 

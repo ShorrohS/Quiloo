@@ -1328,5 +1328,6 @@ module.exports = {
     addCapexLedger,
     verifyCapexLedger,
     deleteCapexLedger,
-    memoryCapexLedger
+    memoryCapexLedger,
+    get supabase() { return supabase; }
 };
