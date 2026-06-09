@@ -803,6 +803,36 @@ document.addEventListener('DOMContentLoaded', () => {
                     dbBadge.classList.add('demo');
                     dbBadge.querySelector('.status-label').innerText = 'Demo Mode (In-Memory)';
                     dbAlertBanner.classList.remove('hidden');
+                    
+                    // Dynamically customize the banner content depending on whether Supabase URL was supplied
+                    if (status.connectionConfig && status.connectionConfig.supabaseUrl) {
+                        dbAlertBanner.querySelector('h3').innerText = 'Supabase Cloud Connection Failed — Running in Demo Mode';
+                        dbAlertBanner.querySelector('p').innerHTML = `The backend could not connect to your Supabase Cloud project at <strong>${status.connectionConfig.supabaseUrl}</strong>. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all features immediately!<br><br><small style="opacity: 0.8; font-weight: 500;">Connection Error: ${status.errorMessage || 'Verify your API keys'}</small>`;
+                        
+                        const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
+                        instructions.innerHTML = `
+                            <p class="instructions-title">To connect your Supabase Cloud database:</p>
+                            <ol>
+                                <li>Ensure the environment variables <code>SUPABASE_URL</code> and <code>SUPABASE_KEY</code> are correctly configured in your cloud deployment dashboard (e.g. Render, Heroku, Vercel).</li>
+                                <li>Verify that your Supabase project is active and not paused.</li>
+                                <li>Confirm that the database schema is initialized by running the contents of <code>db/schema.sql</code> in your Supabase SQL Editor.</li>
+                            </ol>
+                        `;
+                    } else {
+                        dbAlertBanner.querySelector('h3').innerText = 'PostgreSQL Connection Failed — Running in Demo Mode';
+                        dbAlertBanner.querySelector('p').innerHTML = `The backend could not connect to your local PostgreSQL server on port 5432. We have activated an <strong>In-Memory Demo Database</strong> with sample transactions so you can test all features and calculations immediately!`;
+                        
+                        const instructions = dbAlertBanner.querySelector('.db-setup-instructions');
+                        instructions.innerHTML = `
+                            <p class="instructions-title">To connect your local database:</p>
+                            <ol>
+                                <li>Ensure PostgreSQL service is running on your machine.</li>
+                                <li>Create a database named <code>eggtracker</code> in PostgreSQL.</li>
+                                <li>Initialize the tables using: <code>psql -U postgres -d eggtracker -f db/schema.sql</code></li>
+                                <li>Update database credentials in the <code>.env</code> file at the project root, then restart the server.</li>
+                            </ol>
+                        `;
+                    }
                 }
             } else {
                 throw new Error('Invalid status check payload');
